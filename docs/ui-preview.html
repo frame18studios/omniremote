@@ -53,7 +53,12 @@
   .arw.left { top:50%; left:8%; transform:translateY(-50%); }
   .arw.right { top:50%; right:8%; transform:translateY(-50%); }
 
-  .bottombar { display:flex; gap:10px; align-items:stretch; height:178px; margin-top:auto; }
+  .slab { background:var(--surface); border:1px solid var(--variant); border-radius:28px;
+          padding:14px 14px 18px; }
+  .slab-head { display:flex; align-items:center; gap:8px; margin-bottom:4px; }
+  .slab-head .spacer { flex:1; }
+  .circ.red { background:#7A2A2A; color:#FFD5D5; }
+  .bottombar { display:flex; gap:10px; align-items:stretch; height:150px; margin-top:6px; }
   .rocker { flex:0.75; border-radius:26px; background:var(--variant);
             display:flex; flex-direction:column; align-items:center; justify-content:space-between;
             padding:14px 0; color:var(--muted); font-size:11px; letter-spacing:.05em; }
@@ -97,33 +102,41 @@
       <div class="dev"><span class="dot"></span>TV<span class="caret">▼</span></div>
       <div class="pw">⏻</div>
     </div>
-    <div class="body" style="padding:0 18px 10px">
-      <div class="ring-wrap">
-        <div class="ring">
-          <div class="ring-in">
-            <div class="core"></div>
-            <span class="arw up">▲</span>
-            <span class="arw down">▼</span>
-            <span class="arw left">◀</span>
-            <span class="arw right">▶</span>
+    <div class="body" style="padding:0 14px 10px">
+      <div class="slab">
+        <div class="slab-head">
+          <div class="circ red">⏻</div>
+          <div class="spacer"></div>
+          <div class="circ">📺</div>
+          <div class="circ">⚙</div>
+        </div>
+        <div class="ring-wrap">
+          <div class="ring">
+            <div class="ring-in">
+              <div class="core"></div>
+              <span class="arw up">▲</span>
+              <span class="arw down">▼</span>
+              <span class="arw left">◀</span>
+              <span class="arw right">▶</span>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="bottombar">
-        <div class="rocker"><span class="sym">+</span><span>VOL</span><span class="sym">−</span></div>
-        <div class="midcol">
-          <div class="circlerow">
-            <div class="circ">⌨</div>
-            <div class="circ">⌂</div>
-            <div class="circ">▦</div>
+        <div class="bottombar">
+          <div class="rocker"><span class="sym">+</span><span>VOL</span><span class="sym">−</span></div>
+          <div class="midcol">
+            <div class="circlerow">
+              <div class="circ">⌨</div>
+              <div class="circ">⌂</div>
+              <div class="circ">▦</div>
+            </div>
+            <div class="circlerow">
+              <div class="circ">🔇</div>
+              <div class="circ">↩</div>
+              <div class="circ">⏮</div>
+            </div>
           </div>
-          <div class="circlerow">
-            <div class="circ">🔇</div>
-            <div class="circ">↩</div>
-            <div class="circ">⏮</div>
-          </div>
+          <div class="rocker"><span class="sym">+</span><span>CH</span><span class="sym">−</span></div>
         </div>
-        <div class="rocker"><span class="sym">+</span><span>CH</span><span class="sym">−</span></div>
       </div>
       <div class="remote-foot">Hold a button to keep pressing it</div>
     </div>

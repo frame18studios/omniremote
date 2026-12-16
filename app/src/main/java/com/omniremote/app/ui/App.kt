@@ -1,6 +1,7 @@
 package com.omniremote.app.ui
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -742,6 +744,8 @@ private fun RemoteScreen(
     val back = keyOf("BACK")
     val home = keyOf("HOME")
     val last = keyOf("LAST")
+    val input = keyOf("INPUT")
+    val settings = keyOf("SETTINGS")
     // Digits are reachable through the keyboard button, so they never clutter "More buttons".
     val numbers = (0..9).mapNotNull { n -> byCanon[n.toString()] }
     val usedIds = buildSet {
@@ -807,19 +811,6 @@ private fun RemoteScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
-                actions = {
-                    IconButton(
-                        onClick = { power?.let { sendKey(it, false, true) } },
-                        enabled = power != null,
-                    ) {
-                        Icon(
-                            Icons.Filled.PowerSettingsNew,
-                            contentDescription = "Power",
-                            tint = if (power != null) Color(0xFF7EE2A8)
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -848,64 +839,97 @@ private fun RemoteScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(6.dp))
-                AtvDPad(
-                    up = up,
-                    down = down,
-                    left = left,
-                    right = right,
-                    ok = ok,
-                ) { k, r -> sendKey(k, r, false) }
-
-                Spacer(Modifier.weight(1f))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(178.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                // The whole control area is drawn as one physical remote body.
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(36.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
                 ) {
-                    Rocker("VOL", volUp, volDown, Modifier.weight(0.75f).fillMaxHeight()) { k, r ->
-                        sendKey(k, r, false)
-                    }
                     Column(
-                        modifier = Modifier.weight(1.6f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            CircleAction(Icons.Filled.Keyboard, "Keyboard") { showKeyboard = true }
-                            home?.let { k ->
-                                CircleAction(Icons.Filled.Home, "Home") { sendKey(k, false, true) }
+                            power?.let { k ->
+                                CircleAction(
+                                    icon = Icons.Filled.PowerSettingsNew,
+                                    description = "Power",
+                                    container = Color(0xFF7A2A2A),
+                                    tint = Color(0xFFFFD5D5),
+                                ) { sendKey(k, false, true) }
                             }
-                            CircleAction(Icons.Filled.Apps, "More buttons") { showMore = true }
+                            Spacer(Modifier.weight(1f))
+                            input?.let { k ->
+                                CircleAction(Icons.Filled.Tv, "Input") { sendKey(k, false, true) }
+                            }
+                            settings?.let { k ->
+                                CircleAction(Icons.Filled.Settings, "Settings") { sendKey(k, false, true) }
+                            }
                         }
+
+                        AtvDPad(
+                            up = up,
+                            down = down,
+                            left = left,
+                            right = right,
+                            ok = ok,
+                        ) { k, r -> sendKey(k, r, false) }
+
                         Row(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().height(150.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            mute?.let { k ->
-                                CircleAction(Icons.Filled.VolumeOff, "Mute") { sendKey(k, false, true) }
+                            Rocker("VOL", volUp, volDown, Modifier.weight(0.75f).fillMaxHeight()) { k, r ->
+                                sendKey(k, r, false)
                             }
-                            back?.let { k ->
-                                CircleAction(Icons.AutoMirrored.Filled.ArrowBack, "Back") {
-                                    sendKey(k, false, true)
+                            Column(
+                                modifier = Modifier.weight(1.6f).fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CircleAction(Icons.Filled.Keyboard, "Keyboard") { showKeyboard = true }
+                                    home?.let { k ->
+                                        CircleAction(Icons.Filled.Home, "Home") { sendKey(k, false, true) }
+                                    }
+                                    CircleAction(Icons.Filled.Apps, "More buttons") { showMore = true }
+                                }
+                                Row(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    mute?.let { k ->
+                                        CircleAction(Icons.Filled.VolumeOff, "Mute") { sendKey(k, false, true) }
+                                    }
+                                    back?.let { k ->
+                                        CircleAction(Icons.AutoMirrored.Filled.ArrowBack, "Back") {
+                                            sendKey(k, false, true)
+                                        }
+                                    }
+                                    last?.let { k ->
+                                        CircleAction(Icons.Filled.SkipPrevious, "Last channel") {
+                                            sendKey(k, false, true)
+                                        }
+                                    }
                                 }
                             }
-                            last?.let { k ->
-                                CircleAction(Icons.Filled.SkipPrevious, "Last channel") {
-                                    sendKey(k, false, true)
-                                }
+                            Rocker("CH", chUp, chDown, Modifier.weight(0.75f).fillMaxHeight()) { k, r ->
+                                sendKey(k, r, false)
                             }
                         }
-                    }
-                    Rocker("CH", chUp, chDown, Modifier.weight(0.75f).fillMaxHeight()) { k, r ->
-                        sendKey(k, r, false)
                     }
                 }
 
@@ -1047,6 +1071,11 @@ private fun AtvDPad(
         val d = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 2.dp.toPx()
+            // Recessed disc so the ring reads as a physical pad on the remote body.
+            drawCircle(
+                color = Color(0xFF0B1224),
+                radius = size.minDimension / 2 - stroke,
+            )
             drawCircle(
                 brush = Brush.sweepGradient(
                     listOf(Color(0xFF8B5CF6), Color(0xFF2BA7F0), Color(0xFF8B5CF6)),
@@ -1158,12 +1187,19 @@ private fun Rocker(
 }
 
 @Composable
-private fun CircleAction(icon: ImageVector, description: String, onClick: () -> Unit) {
+private fun CircleAction(
+    icon: ImageVector,
+    description: String,
+    size: Dp = 50.dp,
+    container: Color = MaterialTheme.colorScheme.surfaceVariant,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
     Surface(
-        modifier = Modifier.size(50.dp).clickable { onClick() },
+        modifier = Modifier.size(size).clickable { onClick() },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = container,
+        contentColor = tint,
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp))
