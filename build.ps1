@@ -24,11 +24,12 @@ $env:ANDROID_HOME = "C:\Android\Sdk"
 $env:ANDROID_SDK_ROOT = "C:\Android\Sdk"
 $env:PATH = "$jdk\bin;$env:PATH"
 
-$gradle = "C:\Android\gradle-8.7\bin\gradle.bat"
-if (-not (Test-Path $gradle)) { throw "Gradle 8.7 not found at $gradle" }
+$gradle = Join-Path $PSScriptRoot "gradlew.bat"
+if (-not (Test-Path $gradle)) { $gradle = "C:\Android\gradle-8.7\bin\gradle.bat" }
+if (-not (Test-Path $gradle)) { throw "Gradle wrapper not found and Gradle 8.7 is not installed" }
 
 Write-Host "JAVA_HOME = $jdk" -ForegroundColor Cyan
-& $gradle :app:assembleDebug
+& $gradle :app:assembleDebug --no-daemon
 
 if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 

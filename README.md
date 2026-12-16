@@ -1,5 +1,8 @@
 # OmniRemote
 
+[![Release](https://img.shields.io/github/v/release/frame18studios/omniremote)](https://github.com/frame18studios/omniremote/releases/latest)
+[![Build](https://github.com/frame18studios/omniremote/actions/workflows/build.yml/badge.svg)](https://github.com/frame18studios/omniremote/actions/workflows/build.yml)
+
 An open-source Android remote control app. No ads, no accounts, no cloud — it fires your
 phone's built-in IR blaster directly through Android's `ConsumerIrManager`, and it updates
 itself straight from this repository's GitHub Releases.
@@ -26,7 +29,7 @@ microsecond patterns.
 
 ## Install
 
-Grab `OmniRemote.apk` from the [latest release](../../releases/latest) and open it on the
+Grab `OmniRemote.apk` from the [latest release](https://github.com/frame18studios/omniremote/releases/latest) and open it on the
 phone. Allow *Install unknown apps* for your file manager if Android asks.
 
 Requires Android 6.0 (API 23) or newer and a phone with an IR emitter.
@@ -63,7 +66,7 @@ The app resolves the repository in this order:
 Set `github.owner` to your GitHub username before shipping, so the app auto-checks on launch:
 
 ```properties
-github.owner=your-github-username
+github.owner=frame18studios
 github.repo=omniremote
 ```
 
