@@ -25,6 +25,20 @@ class RemoteStore(context: Context) {
         prefs.edit().putString(KEY_DISCOVERED, arr.toString()).apply()
     }
 
+    /** Pack id chosen with the "Find my remote" wizard, if any. */
+    var activePackId: String?
+        get() = prefs.getString(KEY_ACTIVE_PACK, null)
+        set(value) {
+            prefs.edit().putString(KEY_ACTIVE_PACK, value).apply()
+        }
+
+    /** Command byte the fuzzer stopped at, so a sweep can be resumed later. */
+    var fuzzerCommand: Int
+        get() = prefs.getInt(KEY_FUZZER_CMD, 0)
+        set(value) {
+            prefs.edit().putInt(KEY_FUZZER_CMD, value).apply()
+        }
+
     private fun toJson(k: IrKey): JSONObject = JSONObject().apply {
         put("label", k.label)
         put("protocol", k.protocol.name)
@@ -53,5 +67,7 @@ class RemoteStore(context: Context) {
 
     companion object {
         private const val KEY_DISCOVERED = "discovered_keys"
+        private const val KEY_ACTIVE_PACK = "active_pack"
+        private const val KEY_FUZZER_CMD = "fuzzer_command"
     }
 }

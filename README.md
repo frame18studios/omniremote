@@ -15,9 +15,14 @@ Built first to control a **BPL 55U-A4310 Android TV (Konka board)** and a
 - **Code packs** bundled from [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB):
   BPL (RC5), Konka `KK-Y199` / `KK-Y250A` (NECext `0x0119`), Android TV (NEC `0x01`),
   Videocon TV and Videocon SAT (raw). Every button is tappable.
-- **Full remote grid** — tap any button to transmit.
-- **Code fuzzer / signal finder** — sweep the command byte for a chosen protocol + address,
+- **Full remote grid** — tap any button to transmit, hold a button to repeat it
+  (needed for volume and channel on most TVs).
+- **Find my remote wizard** — walks through the bundled packs in likelihood order
+  (Konka first), sends POWER/VOL+ for each, and marks the one that reacts as your active pack.
+- **Code fuzzer / signal finder** — sweep the command byte for a chosen protocol + address
+  (with presets for Konka `0119` / `0109` / `011B` / `0101`, Android TV `01`, BPL RC5 `18`),
   tap *It worked* the moment the device reacts, and save the button to *My Discovered Buttons*.
+  The sweep position is remembered so you can pick up where you stopped.
 - **Persistence** — discovered buttons are stored locally and shown as a device.
 - **In-app updates** — the app asks the GitHub API for the latest Release and installs the
   new APK itself. No store, no browser, no manual sideloading after the first install.

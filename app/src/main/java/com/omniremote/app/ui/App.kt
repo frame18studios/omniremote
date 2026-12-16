@@ -1,6 +1,8 @@
 package com.omniremote.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +48,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -60,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +83,7 @@ import com.omniremote.app.update.UpdateStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -100,6 +105,7 @@ sealed interface Screen {
     data object Home : Screen
     data class Remote(val device: IrDevice) : Screen
     data object Fuzzer : Screen
+    data object Wizard : Screen
     data object Settings : Screen
 }
 
@@ -113,6 +119,7 @@ fun App() {
     val scope = rememberCoroutineScope()
 
     var discovered by remember { mutableStateOf(store.loadDiscovered()) }
+    var activePackId by remember { mutableStateOf(store.activePackId) }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val snackbarHostState = remember { SnackbarHostState() }
     var message by remember { mutableStateOf<String?>(null) }
@@ -170,9 +177,11 @@ fun App() {
                 devices = devices,
                 hasEmitter = transmitter.hasEmitter,
                 checking = checking,
+                activePackId = activePackId,
                 snackbarHostState = snackbarHostState,
                 onOpen = { screen = Screen.Remote(it) },
                 onFuzzer = { screen = Screen.Fuzzer },
+                onWizard = { screen = Screen.Wizard },
                 onCheckUpdates = { checkForUpdates(showResult = true) },
                 onSettings = { screen = Screen.Settings },
             )
@@ -181,6 +190,18 @@ fun App() {
                 transmitter = transmitter,
                 snackbarHostState = snackbarHostState,
                 onMessage = { message = it },
+                onBack = { screen = Screen.Home },
+            )
+            is Screen.Wizard -> WizardScreen(
+                devices = library,
+                transmitter = transmitter,
+                snackbarHostState = snackbarHostState,
+                onMessage = { message = it },
+                onPicked = { device ->
+                    store.activePackId = device.id
+                    activePackId = device.id
+                    screen = Screen.Remote(device)
+                },
                 onBack = { screen = Screen.Home },
             )
             is Screen.Fuzzer -> FuzzerScreen(
@@ -245,9 +266,11 @@ private fun HomeScreen(
     devices: List<IrDevice>,
     hasEmitter: Boolean,
     checking: Boolean,
+    activePackId: String?,
     snackbarHostState: SnackbarHostState,
     onOpen: (IrDevice) -> Unit,
     onFuzzer: () -> Unit,
+    onWizard: () -> Unit,
     onCheckUpdates: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -288,6 +311,37 @@ private fun HomeScreen(
         ) {
             item { StatusCard(hasEmitter) }
             item {
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onWizard() },
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Find my remote",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                "Tries each code pack on your TV and keeps the one that works.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Icon(
+                            Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+            item {
                 Text(
                     "Code packs",
                     style = MaterialTheme.typography.titleMedium,
@@ -296,7 +350,7 @@ private fun HomeScreen(
             }
             items(devices.size) { i ->
                 val d = devices[i]
-                DeviceCard(d) { onOpen(d) }
+                DeviceCard(d, active = d.id == activePackId) { onOpen(d) }
             }
             item { Spacer(Modifier.height(8.dp)) }
         }
@@ -338,16 +392,30 @@ private fun StatusCard(hasEmitter: Boolean) {
 }
 
 @Composable
-private fun DeviceCard(device: IrDevice, onClick: () -> Unit) {
+private fun DeviceCard(device: IrDevice, active: Boolean, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (active) Color(0xFF12301C) else MaterialTheme.colorScheme.surface,
+        ),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(device.name, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(device.name, fontWeight = FontWeight.SemiBold)
+                    if (active) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "ACTIVE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF7EE2A8),
+                        )
+                    }
+                }
                 Text(
                     "${device.category} · ${device.keys.size} buttons",
                     style = MaterialTheme.typography.bodySmall,
@@ -385,36 +453,252 @@ private fun RemoteScreen(
             )
         },
     ) { padding ->
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(device.keys.size) { index ->
+                    val key = device.keys[index]
+                    RemoteKey(
+                        label = key.label,
+                        onSend = { announce ->
+                            val ok = transmitter.send(
+                                key.protocol, key.address, key.command, key.subdevice,
+                                key.rawFrequency, key.rawPattern,
+                            )
+                            if (announce) {
+                                onMessage(if (ok) "${key.label} sent" else "No IR emitter")
+                            }
+                        },
+                    )
+                }
+            }
+            Text(
+                "Hold a button to repeat it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            )
+        }
+    }
+}
+
+/**
+ * A remote key that fires once on tap and keeps repeating while held,
+ * which is what volume and channel keys need on most TVs.
+ */
+@Composable
+private fun RemoteKey(
+    label: String,
+    onSend: (announce: Boolean) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .pointerInput(label) {
+                detectTapGestures(
+                    onPress = {
+                        val job = scope.launch {
+                            onSend(true)
+                            delay(450)
+                            var repeats = 0
+                            while (isActive && repeats < 40) {
+                                onSend(false)
+                                repeats++
+                                delay(110)
+                            }
+                        }
+                        tryAwaitRelease()
+                        job.cancel()
+                    },
+                )
+            },
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+            Text(
+                label,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+                fontSize = 13.sp,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WizardScreen(
+    devices: List<IrDevice>,
+    transmitter: IrTransmitter,
+    snackbarHostState: SnackbarHostState,
+    onMessage: (String) -> Unit,
+    onPicked: (IrDevice) -> Unit,
+    onBack: () -> Unit,
+) {
+    val candidates = remember(devices) { orderCandidates(devices) }
+    var index by remember { mutableStateOf(0) }
+    var lastSentOk by remember { mutableStateOf<Boolean?>(null) }
+    val device = candidates.getOrNull(index)
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Find my remote") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            items(device.keys.size) { index ->
-                val key = device.keys[index]
-                Button(
+            if (device == null) {
+                Text(
+                    "None of the bundled packs worked",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Use Discover a code to sweep the command byte and save the buttons that " +
+                        "make your device react. A saved button shows up under My Discovered Buttons.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to home") }
+                return@Column
+            }
+
+            Text(
+                "Pack ${index + 1} of ${candidates.size}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                device.name,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "${device.category} · ${device.keys.size} buttons",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Point the top edge of your phone at the TV from about a metre away. " +
+                    "Press POWER first, then try volume.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            val testKeys = remember(device) { pickTestKeys(device) }
+            testKeys.forEach { key ->
+                OutlinedButton(
                     onClick = {
                         val ok = transmitter.send(
                             key.protocol, key.address, key.command, key.subdevice,
                             key.rawFrequency, key.rawPattern,
                         )
-                        onMessage(if (ok) "${key.label} sent" else "No IR emitter")
+                        lastSentOk = ok
+                        onMessage(if (ok) "Sent ${key.label}" else "No IR emitter on this phone")
                     },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
                 ) {
-                    Text(
-                        key.label,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        fontSize = 13.sp,
-                    )
+                    Text("Send ${key.label}", fontWeight = FontWeight.SemiBold)
                 }
+            }
+
+            if (lastSentOk == false) {
+                Text(
+                    "This phone reported no IR emitter, so nothing was transmitted.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFF8A8A),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { onPicked(device) },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                ) {
+                    Text("It worked")
+                }
+                OutlinedButton(
+                    onClick = {
+                        index++
+                        lastSentOk = null
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                ) {
+                    Text("Nothing happened")
+                }
+            }
+
+            if (index > 0) {
+                TextButton(onClick = {
+                    index--
+                    lastSentOk = null
+                }) { Text("Try the previous pack") }
             }
         }
     }
+}
+
+/** Most likely packs for the BPL / Konka family first, everything else after. */
+private fun orderCandidates(devices: List<IrDevice>): List<IrDevice> {
+    val priority = listOf(
+        "Konka KK-Y199",
+        "Konka KK-Y250A",
+        "SOYO TV Konka2",
+        "Android TV MXQ",
+        "BPL TV-Code1",
+        "VIDEOCON TV",
+        "VIDEOCON SAT",
+    )
+    return devices
+        .filter { it.id != "discovered" }
+        .sortedBy { d ->
+            val i = priority.indexOfFirst { it.equals(d.name, ignoreCase = true) }
+            if (i >= 0) i else 100
+        }
+}
+
+/** Picks POWER and VOL+ from a pack, falling back to its first two keys. */
+private fun pickTestKeys(device: IrDevice): List<IrKey> {
+    fun find(vararg needles: String): IrKey? = device.keys.firstOrNull { k ->
+        val l = k.label.uppercase()
+        needles.any { l.contains(it) }
+    }
+    val power = find("POWER", "PWR", "ON/OFF", "STANDBY") ?: device.keys.firstOrNull()
+    val volUp = find("VOL+", "VOL +", "VOL_UP", "VOLUME+", "VOLUME UP", "VOLUME_UP", "VOL UP")
+    val picked = listOfNotNull(power, volUp).distinctBy { it.label + it.command }
+    return picked.ifEmpty { device.keys.take(2) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -431,7 +715,7 @@ private fun FuzzerScreen(
     var protocol by remember { mutableStateOf(IrProtocol.NECEXT) }
     var addressText by remember { mutableStateOf("0119") }
     var subdeviceText by remember { mutableStateOf("00") }
-    var commandText by remember { mutableStateOf("00") }
+    var commandText by remember { mutableStateOf("%02X".format(store.fuzzerCommand and 0xFF)) }
     var delayText by remember { mutableStateOf("500") }
     var running by remember { mutableStateOf(false) }
     var lastSent by remember { mutableStateOf<IrKey?>(null) }
@@ -479,6 +763,7 @@ private fun FuzzerScreen(
                 transmitter.send(proto, addr, cmd, sub)
                 lastSent = key
                 commandText = "%02X".format(cmd)
+                store.fuzzerCommand = cmd
                 cmd++
                 delay(d)
             }
@@ -519,19 +804,23 @@ private fun FuzzerScreen(
             )
 
             Text("Presets", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(
-                    onClick = { protocol = IrProtocol.NECEXT; addressText = "0119" },
-                    label = { Text("Konka 0119") },
-                )
-                AssistChip(
-                    onClick = { protocol = IrProtocol.NEC; addressText = "01" },
-                    label = { Text("AndroidTV 01") },
-                )
-                AssistChip(
-                    onClick = { protocol = IrProtocol.RC5; addressText = "18" },
-                    label = { Text("BPL RC5 18") },
-                )
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    Triple("Konka 0119", IrProtocol.NECEXT, "0119"),
+                    Triple("Konka 0109", IrProtocol.NECEXT, "0109"),
+                    Triple("Konka 011B", IrProtocol.NECEXT, "011B"),
+                    Triple("Konka 0101", IrProtocol.NECEXT, "0101"),
+                    Triple("AndroidTV 01", IrProtocol.NEC, "01"),
+                    Triple("BPL RC5 18", IrProtocol.RC5, "18"),
+                ).forEach { (label, proto, addr) ->
+                    AssistChip(
+                        onClick = { protocol = proto; addressText = addr },
+                        label = { Text(label) },
+                    )
+                }
             }
 
             Text("Protocol", style = MaterialTheme.typography.labelLarge)
@@ -563,7 +852,10 @@ private fun FuzzerScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = commandText,
-                    onValueChange = { commandText = it.filter { c -> c.isLetterOrDigit() } },
+                    onValueChange = {
+                        commandText = it.filter { c -> c.isLetterOrDigit() }
+                        commandText.toIntOrNull(16)?.let { v -> store.fuzzerCommand = v }
+                    },
                     label = { Text("Command (hex)") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
