@@ -328,7 +328,7 @@ private fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                             Text(
-                                "Tries each code pack on your TV and keeps the one that works.",
+                                "Auto-tests every pack and keeps the one your TV reacts to.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
@@ -545,10 +545,60 @@ private fun WizardScreen(
     onPicked: (IrDevice) -> Unit,
     onBack: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val candidates = remember(devices) { orderCandidates(devices) }
     var index by remember { mutableStateOf(0) }
     var lastSentOk by remember { mutableStateOf<Boolean?>(null) }
+
+    // Auto-test state: cycles through every candidate pack and its test keys by itself.
+    var autoRunning by remember { mutableStateOf(false) }
+    var autoFinished by remember { mutableStateOf(false) }
+    var autoPackIndex by remember { mutableStateOf(0) }
+    var nowSending by remember { mutableStateOf<Pair<IrDevice, IrKey>?>(null) }
+    var autoJob by remember { mutableStateOf<Job?>(null) }
+
     val device = candidates.getOrNull(index)
+
+    fun stopAuto() {
+        autoJob?.cancel()
+        autoJob = null
+        autoRunning = false
+    }
+
+    fun startAuto() {
+        stopAuto()
+        if (candidates.isEmpty()) return
+        autoRunning = true
+        autoFinished = false
+        autoPackIndex = 0
+        lastSentOk = null
+        autoJob = scope.launch {
+            var allOk = true
+            outer@ for (i in candidates.indices) {
+                val d = candidates[i]
+                autoPackIndex = i
+                index = i
+                for (key in pickTestKeys(d)) {
+                    if (!autoRunning) break@outer
+                    val ok = transmitter.send(
+                        key.protocol, key.address, key.command, key.subdevice,
+                        key.rawFrequency, key.rawPattern,
+                    )
+                    allOk = ok
+                    lastSentOk = ok
+                    nowSending = d to key
+                    // Give the TV time to react before moving on.
+                    delay(2200)
+                }
+            }
+            if (autoRunning) {
+                autoRunning = false
+                autoFinished = true
+                if (!allOk) onMessage("No IR emitter on this phone")
+            }
+            autoJob = null
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -557,7 +607,7 @@ private fun WizardScreen(
             TopAppBar(
                 title = { Text("Find my remote") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { stopAuto(); onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -591,6 +641,66 @@ private fun WizardScreen(
                 return@Column
             }
 
+            if (autoRunning) {
+                val current = nowSending
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "AUTO-TESTING · PACK ${autoPackIndex + 1} OF ${candidates.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Text(
+                            current?.first?.name ?: "…",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Text(
+                            "Sending ${current?.second?.label ?: "…"}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Text(
+                            "It moves to the next test every 2 seconds. Tap the green button the " +
+                                "instant the TV reacts.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        val current = nowSending
+                        stopAuto()
+                        if (current != null) onPicked(current.first)
+                    },
+                    enabled = nowSending != null,
+                    modifier = Modifier.fillMaxWidth().height(76.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                ) {
+                    Text("IT WORKED — use this pack", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = { stopAuto() },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Text("Stop auto test")
+                }
+                return@Column
+            }
+
             Text(
                 "Pack ${index + 1} of ${candidates.size}",
                 style = MaterialTheme.typography.labelLarge,
@@ -608,10 +718,29 @@ private fun WizardScreen(
             )
             Text(
                 "Point the top edge of your phone at the TV from about a metre away. " +
-                    "Press POWER first, then try volume.",
+                    "Let the app test each pack for you, and tap the green button when the TV reacts.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            Button(
+                onClick = { startAuto() },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+            ) {
+                Text("Auto-test all packs", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+
+            if (autoFinished) {
+                Text(
+                    "Auto-test finished without a hit. Try the manual checks below, or use " +
+                        "Discover a code to sweep every command.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFFC46B),
+                )
+            }
+
+            Text("Or test this pack by hand", style = MaterialTheme.typography.labelLarge)
 
             val testKeys = remember(device) { pickTestKeys(device) }
             testKeys.forEach { key ->
@@ -701,6 +830,22 @@ private fun pickTestKeys(device: IrDevice): List<IrKey> {
     return picked.ifEmpty { device.keys.take(2) }
 }
 
+private data class AddressPreset(
+    val label: String,
+    val protocol: IrProtocol,
+    val address: String,
+)
+
+/** Known candidate protocol/address combinations for the BPL / Konka family. */
+private val ADDRESS_PRESETS = listOf(
+    AddressPreset("Konka 0119", IrProtocol.NECEXT, "0119"),
+    AddressPreset("Konka 0109", IrProtocol.NECEXT, "0109"),
+    AddressPreset("Konka 011B", IrProtocol.NECEXT, "011B"),
+    AddressPreset("Konka 0101", IrProtocol.NECEXT, "0101"),
+    AddressPreset("AndroidTV 01", IrProtocol.NEC, "01"),
+    AddressPreset("BPL RC5 18", IrProtocol.RC5, "18"),
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FuzzerScreen(
@@ -771,6 +916,31 @@ private fun FuzzerScreen(
         }
     }
 
+    /** Sweeps every command (0x00–0xFF) of every built-in preset by itself. */
+    fun startAllSweep() {
+        stopSweep()
+        running = true
+        val d = (delayText.toLongOrNull() ?: 500L).coerceAtLeast(150L)
+        val sub = subdeviceText.toIntOrNull(16) ?: 0
+        job = scope.launch {
+            outer@ for (preset in ADDRESS_PRESETS) {
+                protocol = preset.protocol
+                addressText = preset.address
+                val addr = preset.address.toIntOrNull(16) ?: 0
+                for (cmd in 0..0xFF) {
+                    if (!running) break@outer
+                    val key = IrKey("cmd %02X".format(cmd), preset.protocol, addr, cmd, sub)
+                    transmitter.send(preset.protocol, addr, cmd, sub)
+                    lastSent = key
+                    commandText = "%02X".format(cmd)
+                    store.fuzzerCommand = cmd
+                    delay(d)
+                }
+            }
+            running = false
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -808,17 +978,10 @@ private fun FuzzerScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf(
-                    Triple("Konka 0119", IrProtocol.NECEXT, "0119"),
-                    Triple("Konka 0109", IrProtocol.NECEXT, "0109"),
-                    Triple("Konka 011B", IrProtocol.NECEXT, "011B"),
-                    Triple("Konka 0101", IrProtocol.NECEXT, "0101"),
-                    Triple("AndroidTV 01", IrProtocol.NEC, "01"),
-                    Triple("BPL RC5 18", IrProtocol.RC5, "18"),
-                ).forEach { (label, proto, addr) ->
+                ADDRESS_PRESETS.forEach { preset ->
                     AssistChip(
-                        onClick = { protocol = proto; addressText = addr },
-                        label = { Text(label) },
+                        onClick = { protocol = preset.protocol; addressText = preset.address },
+                        label = { Text(preset.label) },
                     )
                 }
             }
@@ -893,6 +1056,15 @@ private fun FuzzerScreen(
                         Text("Stop")
                     }
                 }
+            }
+
+            Button(
+                onClick = { startAllSweep() },
+                enabled = !running,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F5F8B)),
+            ) {
+                Text("Auto-test every preset (Konka, Android TV, BPL)")
             }
 
             Button(
