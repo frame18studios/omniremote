@@ -193,6 +193,7 @@ fun App() {
             )
             is Screen.Settings -> SettingsScreen(
                 store = updateStore,
+                snackbarHostState = snackbarHostState,
                 onBack = { screen = Screen.Home },
                 onCheck = { checkForUpdates(showResult = true) },
                 onMessage = { message = it },
@@ -674,6 +675,7 @@ private fun FuzzerScreen(
 @Composable
 private fun SettingsScreen(
     store: UpdateStore,
+    snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onCheck: () -> Unit,
     onMessage: (String) -> Unit,
@@ -682,7 +684,7 @@ private fun SettingsScreen(
     var repo by remember { mutableStateOf(store.repo) }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(remember { SnackbarHostState() }) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
