@@ -1,0 +1,134 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>OmniRemote UI preview</title>
+<style>
+  :root {
+    --bg:#0B1224; --surface:#121B2E; --variant:#1B2430; --primary:#2BA7F0;
+    --on-primary:#002233; --pcontainer:#0E3A4E; --on-pcontainer:#BDE9FF;
+    --text:#E6EDF3; --muted:#A9B7C6; --green:#7EE2A8; --purple:#8B5CF6;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px; background:#060A12; color:var(--text);
+         font-family:"Segoe UI", system-ui, sans-serif; }
+  h1 { font-size:16px; font-weight:600; color:var(--muted); }
+  .row { display:flex; gap:40px; flex-wrap:wrap; margin-top:16px; }
+  .phone { width:330px; height:680px; background:var(--bg); border-radius:28px;
+           border:6px solid #1B2430; overflow:hidden; display:flex; flex-direction:column; }
+  .appbar { display:flex; align-items:center; padding:14px 12px 6px; gap:6px; }
+  .appbar .title { font-size:18px; font-weight:700; flex:1; }
+  .appbar .sub { font-size:11px; color:var(--muted); font-weight:400; }
+  .icon { color:var(--muted); font-size:16px; }
+  .body { padding:6px 14px 14px; overflow:hidden; flex:1; display:flex; flex-direction:column; }
+  .label { font-size:14px; font-weight:600; margin:10px 2px 8px; }
+  .card { background:var(--surface); border-radius:14px; padding:14px; margin-bottom:10px; }
+  .card .kicker { font-size:12px; font-weight:600; color:var(--primary); }
+  .card .big { font-size:21px; font-weight:700; margin:2px 0; }
+  .card .hint { font-size:11px; color:var(--muted); }
+  .card.unset { background:var(--pcontainer); }
+  .card.unset .kicker, .card.unset .big, .card.unset .hint { color:var(--on-pcontainer); }
+  .card .link { font-size:12px; color:var(--primary); margin-top:8px; }
+  .outline { border:1px solid #3a4a63; border-radius:14px; text-align:center;
+             padding:14px; font-weight:600; font-size:14px; margin-top:6px; }
+  .foot { text-align:center; font-size:11px; color:var(--muted); margin-top:10px; }
+
+  /* ATV-style remote */
+  .remote-head { display:flex; align-items:center; padding:12px 6px 0; gap:6px; }
+  .remote-head .gear { font-size:20px; color:var(--muted); }
+  .remote-head .dev { flex:1; display:flex; align-items:center; justify-content:center; gap:7px; font-size:18px; font-weight:700; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--green); }
+  .caret { font-size:11px; color:var(--text); }
+  .remote-head .pw { font-size:20px; color:var(--green); }
+
+  .ring-wrap { display:flex; justify-content:center; margin-top:18px; }
+  .ring { width:282px; height:282px; border-radius:50%; padding:2px;
+          background:conic-gradient(from 210deg, var(--purple), var(--primary), var(--purple)); }
+  .ring-in { position:relative; width:100%; height:100%; border-radius:50%; background:var(--bg); }
+  .core { position:absolute; left:33.5%; top:33.5%; width:33%; height:33%; border-radius:50%;
+          border:2px solid var(--purple); }
+  .arw { position:absolute; color:#DDE6F0; font-size:24px; }
+  .arw.up { left:50%; top:9%; transform:translateX(-50%); }
+  .arw.down { left:50%; bottom:9%; transform:translateX(-50%); }
+  .arw.left { top:50%; left:8%; transform:translateY(-50%); }
+  .arw.right { top:50%; right:8%; transform:translateY(-50%); }
+
+  .bottombar { display:flex; gap:10px; align-items:stretch; height:178px; margin-top:auto; }
+  .rocker { flex:0.75; border-radius:26px; background:var(--variant);
+            display:flex; flex-direction:column; align-items:center; justify-content:space-between;
+            padding:14px 0; color:var(--muted); font-size:11px; letter-spacing:.05em; }
+  .rocker .sym { font-size:22px; color:var(--text); }
+  .midcol { flex:1.6; display:flex; flex-direction:column; gap:8px; }
+  .circlerow { flex:1; display:flex; align-items:center; justify-content:space-evenly; }
+  .circ { width:50px; height:50px; border-radius:50%; background:var(--variant);
+          display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--text); }
+  .remote-foot { text-align:center; font-size:11px; color:var(--muted); padding:8px 0 2px; }
+</style>
+</head>
+<body>
+<h1>OmniRemote UI preview &mdash; ATV-style remote</h1>
+<div class="row">
+
+  <!-- Home -->
+  <div class="phone">
+    <div class="appbar"><div class="title">OmniRemote</div><div class="icon">⟳</div><div class="icon">⚙</div></div>
+    <div class="body">
+      <div class="label">Which remote do you need?</div>
+      <div class="card">
+        <div class="kicker">TV</div>
+        <div class="big">BPL 55U-A4310</div>
+        <div class="hint">Ready · 43 buttons</div>
+        <div class="link">Buttons not working? Find the code again</div>
+      </div>
+      <div class="card unset">
+        <div class="kicker">Cable box</div>
+        <div class="big">Videocon d2h</div>
+        <div class="hint">Not set up yet · tap to find the right code</div>
+      </div>
+      <div class="outline">Setup &amp; tools</div>
+      <div class="foot">Point the top edge of the phone at the device,<br>just like the real remote.</div>
+    </div>
+  </div>
+
+  <!-- ATV-style TV remote -->
+  <div class="phone">
+    <div class="remote-head">
+      <div class="gear">←</div>
+      <div class="dev"><span class="dot"></span>TV<span class="caret">▼</span></div>
+      <div class="pw">⏻</div>
+    </div>
+    <div class="body" style="padding:0 18px 10px">
+      <div class="ring-wrap">
+        <div class="ring">
+          <div class="ring-in">
+            <div class="core"></div>
+            <span class="arw up">▲</span>
+            <span class="arw down">▼</span>
+            <span class="arw left">◀</span>
+            <span class="arw right">▶</span>
+          </div>
+        </div>
+      </div>
+      <div class="bottombar">
+        <div class="rocker"><span class="sym">+</span><span>VOL</span><span class="sym">−</span></div>
+        <div class="midcol">
+          <div class="circlerow">
+            <div class="circ">⌨</div>
+            <div class="circ">⌂</div>
+            <div class="circ">▦</div>
+          </div>
+          <div class="circlerow">
+            <div class="circ">🔇</div>
+            <div class="circ">↩</div>
+            <div class="circ">⏮</div>
+          </div>
+        </div>
+        <div class="rocker"><span class="sym">+</span><span>CH</span><span class="sym">−</span></div>
+      </div>
+      <div class="remote-foot">Hold a button to keep pressing it</div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

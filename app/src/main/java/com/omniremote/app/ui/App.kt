@@ -1,12 +1,19 @@
 package com.omniremote.app.ui
 
 import android.content.Intent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,17 +30,24 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FactCheck
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -70,7 +84,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -680,6 +698,9 @@ private fun RemoteScreen(
 
     val tvForPunch = if (target == Target.STB) otherDevice else null
     var punchThrough by remember(device.id) { mutableStateOf(tvForPunch != null) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var showKeyboard by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
 
     /** Sends a key, routing VOL/MUTE to the TV when punch-through is on. */
     val sendKey: (IrKey, Boolean, Boolean) -> Unit = { key, repeat, announce ->
@@ -720,35 +741,17 @@ private fun RemoteScreen(
     val mute = keyOf("MUTE")
     val back = keyOf("BACK")
     val home = keyOf("HOME")
-    val menu = keyOf("MENU")
-    val input = keyOf("INPUT")
-    val info = keyOf("INFO")
-    val settings = keyOf("SETTINGS")
-    val guide = keyOf("GUIDE")
     val last = keyOf("LAST")
-    // The keys an Android TV remote is expected to have, whichever the pack provides.
-    val navExtras = listOfNotNull(back, home, menu, input, info, settings, guide, last)
-        .map { it to displayLabel(it.label) }
-    val numbers = (0..9).mapNotNull { n -> byCanon[n.toString()] }.map { it to it.label }
-    val media = listOfNotNull(
-        keyOf("PREV"),
-        keyOf("REWIND"),
-        keyOf("PLAYPAUSE", "PLAY", "PAUSE"),
-        keyOf("STOP"),
-        keyOf("FORWARD"),
-        keyOf("NEXT"),
-    ).map { it to displayLabel(it.label) }
+    // Digits are reachable through the keyboard button, so they never clutter "More buttons".
+    val numbers = (0..9).mapNotNull { n -> byCanon[n.toString()] }
     val usedIds = buildSet {
-        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute)
+        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute, home, back, last)
             .forEach { add(RemoteStore.keyId(it)) }
-        navExtras.forEach { add(RemoteStore.keyId(it.first)) }
-        numbers.forEach { add(RemoteStore.keyId(it.first)) }
-        media.forEach { add(RemoteStore.keyId(it.first)) }
+        numbers.forEach { add(RemoteStore.keyId(it)) }
     }
     val others = device.keys
         .filter { RemoteStore.keyId(it) !in usedIds }
         .map { it to displayLabel(it.label) }
-    val hasDpad = listOf(up, down, left, right, ok).any { it != null }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -756,14 +759,47 @@ private fun RemoteScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(target.title, maxLines = 1)
-                        Text(
-                            "${target.model} · ${device.name}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { menuOpen = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .background(Color(0xFF7EE2A8), CircleShape),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(target.title, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Remote options")
+                        }
+                        DropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false },
+                        ) {
+                            if (onSwitch != null && otherDevice != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "Switch to " +
+                                                if (Target.forDevice(otherDevice) == Target.TV) "TV" else "cable box",
+                                        )
+                                    },
+                                    onClick = { menuOpen = false; onSwitch() },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Check buttons") },
+                                onClick = { menuOpen = false; onVerify() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("More buttons") },
+                                onClick = { menuOpen = false; showMore = true },
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -772,16 +808,16 @@ private fun RemoteScreen(
                     }
                 },
                 actions = {
-                    if (onSwitch != null && otherDevice != null) {
-                        TextButton(onClick = onSwitch) {
-                            Text(
-                                if (Target.forDevice(otherDevice) == Target.TV) "TV" else "d2h",
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                    IconButton(onClick = onVerify) {
-                        Icon(Icons.Filled.FactCheck, contentDescription = "Verify buttons")
+                    IconButton(
+                        onClick = { power?.let { sendKey(it, false, true) } },
+                        enabled = power != null,
+                    ) {
+                        Icon(
+                            Icons.Filled.PowerSettingsNew,
+                            contentDescription = "Power",
+                            tint = if (power != null) Color(0xFF7EE2A8)
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -812,79 +848,129 @@ private fun RemoteScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                power?.let { k ->
-                    RemoteKey(
-                        label = "Power",
-                        height = 54.dp,
-                        color = Color(0xFFB3261E),
-                        contentColor = Color.White,
-                        fontSize = 16.sp,
-                        onSend = { r, a -> sendKey(k, r, a) },
-                    )
-                }
+                Spacer(Modifier.height(6.dp))
+                AtvDPad(
+                    up = up,
+                    down = down,
+                    left = left,
+                    right = right,
+                    ok = ok,
+                ) { k, r -> sendKey(k, r, false) }
+
+                Spacer(Modifier.weight(1f))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(178.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        volUp?.let { k ->
-                            RemoteKey("Vol +", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
+                    Rocker("VOL", volUp, volDown, Modifier.weight(0.75f).fillMaxHeight()) { k, r ->
+                        sendKey(k, r, false)
+                    }
+                    Column(
+                        modifier = Modifier.weight(1.6f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircleAction(Icons.Filled.Keyboard, "Keyboard") { showKeyboard = true }
+                            home?.let { k ->
+                                CircleAction(Icons.Filled.Home, "Home") { sendKey(k, false, true) }
+                            }
+                            CircleAction(Icons.Filled.Apps, "More buttons") { showMore = true }
                         }
-                        volDown?.let { k ->
-                            RemoteKey("Vol −", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
+                        Row(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            mute?.let { k ->
+                                CircleAction(Icons.Filled.VolumeOff, "Mute") { sendKey(k, false, true) }
+                            }
+                            back?.let { k ->
+                                CircleAction(Icons.AutoMirrored.Filled.ArrowBack, "Back") {
+                                    sendKey(k, false, true)
+                                }
+                            }
+                            last?.let { k ->
+                                CircleAction(Icons.Filled.SkipPrevious, "Last channel") {
+                                    sendKey(k, false, true)
+                                }
+                            }
                         }
                     }
-                    if (hasDpad) {
-                        DPadCluster(listOf(up, left, ok, right, down)) { k, r -> sendKey(k, r, false) }
+                    Rocker("CH", chUp, chDown, Modifier.weight(0.75f).fillMaxHeight()) { k, r ->
+                        sendKey(k, r, false)
                     }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        chUp?.let { k ->
-                            RemoteKey("Ch +", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
-                        }
-                        chDown?.let { k ->
-                            RemoteKey("Ch −", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
-                        }
-                    }
-                }
-
-                mute?.let { k ->
-                    RemoteKey("Mute", height = 48.dp, onSend = { r, a -> sendKey(k, r, a) })
-                }
-
-                if (navExtras.isNotEmpty()) {
-                    KeyGrid(navExtras, dead) { k, r, a -> sendKey(k, r, a) }
-                }
-
-                if (numbers.isNotEmpty()) {
-                    KeyGrid(numbers, dead) { k, r, a -> sendKey(k, r, a) }
-                }
-                if (media.isNotEmpty()) {
-                    KeyGrid(media, dead) { k, r, a -> sendKey(k, r, a) }
-                }
-                if (others.isNotEmpty()) {
-                    Text(
-                        "More buttons",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    KeyGrid(others, dead) { k, r, a -> sendKey(k, r, a) }
                 }
 
                 Text(
-                    "Hold a button to keep pressing it, like a real remote.",
+                    "Hold a button to keep pressing it",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 )
             }
         }
+    }
+
+    if (showKeyboard) {
+        var typed by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showKeyboard = false },
+            title = { Text("Type a number") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Digits are sent to the device as you type. This code pack has no letter keys.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { new ->
+                            val added = new.drop(typed.length)
+                            typed = new.filter { it.isDigit() }
+                            added.filter { it.isDigit() }.forEach { ch ->
+                                byCanon[ch.toString()]?.let { k -> sendKey(k, false, false) }
+                            }
+                        },
+                        label = { Text("Number") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showKeyboard = false }) { Text("Done") }
+            },
+        )
+    }
+
+    if (showMore) {
+        AlertDialog(
+            onDismissRequest = { showMore = false },
+            title = { Text("More buttons") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (others.isEmpty()) {
+                        Text("Every button of this pack is already on the remote.")
+                    } else {
+                        KeyGrid(others, dead) { k, r, a -> sendKey(k, r, a) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMore = false }) { Text("Close") }
+            },
+        )
     }
 }
 
@@ -947,73 +1033,140 @@ private fun displayLabel(label: String): String = when (canonicalKey(label)) {
     else -> label
 }
 
-/** Round D-pad cluster: up over left/OK/right over down. */
+/** Big circular D-pad with a gradient ring, like the Android TV remote. */
 @Composable
-private fun DPadCluster(keys: List<IrKey?>, onSend: (IrKey, Boolean) -> Unit) {
-    val up = keys.getOrNull(0)
-    val left = keys.getOrNull(1)
-    val ok = keys.getOrNull(2)
-    val right = keys.getOrNull(3)
-    val down = keys.getOrNull(4)
-    Column(
-        modifier = Modifier.padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        up?.let { RoundKey("▲", onSend = { r -> onSend(it, r) }) }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            left?.let { RoundKey("◀", onSend = { r -> onSend(it, r) }) }
-            ok?.let { RoundKey("OK", size = 60.dp, emphasized = true, onSend = { r -> onSend(it, r) }) }
-            right?.let { RoundKey("▶", onSend = { r -> onSend(it, r) }) }
+private fun AtvDPad(
+    up: IrKey?,
+    down: IrKey?,
+    left: IrKey?,
+    right: IrKey?,
+    ok: IrKey?,
+    onSend: (IrKey, Boolean) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f)) {
+        val d = maxWidth
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 2.dp.toPx()
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    listOf(Color(0xFF8B5CF6), Color(0xFF2BA7F0), Color(0xFF8B5CF6)),
+                ),
+                radius = size.minDimension / 2 - stroke,
+                style = Stroke(stroke),
+            )
+            drawCircle(
+                color = Color(0xFF8B5CF6),
+                radius = size.minDimension * 0.17f,
+                style = Stroke(stroke),
+            )
         }
-        down?.let { RoundKey("▼", onSend = { r -> onSend(it, r) }) }
+        DPadArrow("▲", up, Modifier.align(Alignment.TopCenter).padding(top = d * 0.09f), onSend)
+        DPadArrow("▼", down, Modifier.align(Alignment.BottomCenter).padding(bottom = d * 0.09f), onSend)
+        DPadArrow("◀", left, Modifier.align(Alignment.CenterStart).padding(start = d * 0.05f), onSend)
+        DPadArrow("▶", right, Modifier.align(Alignment.CenterEnd).padding(end = d * 0.05f), onSend)
+        ok?.let { k ->
+            HoldBox(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(d * 0.34f)
+                    .border(2.dp, Color(0xFF8B5CF6), CircleShape),
+                onSend = { r -> onSend(k, r) },
+            )
+        }
     }
 }
 
 @Composable
-private fun RoundKey(
-    label: String,
-    size: Dp = 52.dp,
-    emphasized: Boolean = false,
+private fun DPadArrow(
+    symbol: String,
+    key: IrKey?,
+    modifier: Modifier = Modifier,
+    onSend: (IrKey, Boolean) -> Unit,
+) {
+    if (key == null) return
+    HoldBox(modifier = modifier.size(58.dp), onSend = { r -> onSend(key, r) }) {
+        Text(symbol, fontSize = 26.sp, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/** Press-and-hold container: fires once, then repeats until release. */
+@Composable
+private fun HoldBox(
+    modifier: Modifier = Modifier,
     onSend: (repeat: Boolean) -> Unit,
+    content: @Composable BoxScope.() -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    Surface(
-        modifier = Modifier
-            .size(size)
-            .pointerInput(label) {
-                detectTapGestures(
-                    onPress = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val job = scope.launch {
-                            onSend(false)
-                            delay(450)
-                            var repeats = 0
-                            while (isActive && repeats < 60) {
-                                onSend(true)
-                                repeats++
-                                delay(110)
-                            }
+    Box(
+        modifier = modifier.pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val job = scope.launch {
+                        onSend(false)
+                        delay(450)
+                        var repeats = 0
+                        while (isActive && repeats < 60) {
+                            onSend(true)
+                            repeats++
+                            delay(110)
                         }
-                        tryAwaitRelease()
-                        job.cancel()
-                    },
-                )
-            },
+                    }
+                    tryAwaitRelease()
+                    job.cancel()
+                },
+            )
+        },
+        contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+/** Tall pill rocker with + on top and − at the bottom. */
+@Composable
+private fun Rocker(
+    title: String,
+    up: IrKey?,
+    down: IrKey?,
+    modifier: Modifier = Modifier,
+    onSend: (IrKey, Boolean) -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (up != null) {
+                HoldBox(Modifier.weight(1f).fillMaxWidth(), onSend = { r -> onSend(up, r) }) {
+                    Text("+", fontSize = 22.sp)
+                }
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (down != null) {
+                HoldBox(Modifier.weight(1f).fillMaxWidth(), onSend = { r -> onSend(down, r) }) {
+                    Text("−", fontSize = 22.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CircleAction(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier.size(50.dp).clickable { onClick() },
         shape = CircleShape,
-        color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        contentColor = if (emphasized) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Text(
-                label,
-                fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
-                fontSize = if (emphasized) 18.sp else 16.sp,
-            )
+            Icon(icon, contentDescription = description, modifier = Modifier.size(22.dp))
         }
     }
 }
