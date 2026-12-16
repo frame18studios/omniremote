@@ -85,7 +85,7 @@ git push origin v1.0.1
 
 `.github/workflows/release.yml` builds the signed APK, attaches it to a GitHub Release, and
 every installed copy then offers the update. You can also trigger the workflow manually with
-a version number.
+a version number, or run `.\publish.ps1 1.0.1` locally to do the same thing from this machine.
 
 To enable release signing in CI, add these repository secrets
 (*Settings → Secrets and variables → Actions*):
