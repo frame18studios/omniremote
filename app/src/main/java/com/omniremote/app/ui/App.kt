@@ -1,5 +1,6 @@
 package com.omniremote.app.ui
 
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -47,13 +49,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,16 +65,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.omniremote.app.BuildConfig
+import com.omniremote.app.data.CodeImport
 import com.omniremote.app.data.Library
 import com.omniremote.app.data.RemoteStore
+import com.omniremote.app.data.Target
+import com.omniremote.app.data.candidatesFor
 import com.omniremote.app.ir.IrProtocol
 import com.omniremote.app.ir.IrTransmitter
 import com.omniremote.app.model.IrDevice
@@ -86,6 +97,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF6FD3FF),
@@ -105,7 +117,10 @@ sealed interface Screen {
     data object Home : Screen
     data class Remote(val device: IrDevice) : Screen
     data object Fuzzer : Screen
-    data object Wizard : Screen
+    data class Wizard(val target: Target) : Screen
+    data class Verify(val device: IrDevice) : Screen
+    data object EmitterCheck : Screen
+    data object ImportExport : Screen
     data object Settings : Screen
 }
 
@@ -119,7 +134,8 @@ fun App() {
     val scope = rememberCoroutineScope()
 
     var discovered by remember { mutableStateOf(store.loadDiscovered()) }
-    var activePackId by remember { mutableStateOf(store.activePackId) }
+    var tvPackId by remember { mutableStateOf(store.loadActivePack(Target.TV.key)) }
+    var stbPackId by remember { mutableStateOf(store.loadActivePack(Target.STB.key)) }
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
     val snackbarHostState = remember { SnackbarHostState() }
     var message by remember { mutableStateOf<String?>(null) }
@@ -172,41 +188,86 @@ fun App() {
             addAll(library)
             if (discovered.isNotEmpty()) add(Library.discoveredDevice(discovered))
         }
+        val tvDevice = library.firstOrNull { it.id == tvPackId }
+        val stbDevice = library.firstOrNull { it.id == stbPackId }
+
+        fun openTarget(target: Target) {
+            val d = if (target == Target.TV) tvDevice else stbDevice
+            screen = if (d != null) Screen.Remote(d) else Screen.Wizard(target)
+        }
+
         when (val s = screen) {
             is Screen.Home -> HomeScreen(
                 devices = devices,
                 hasEmitter = transmitter.hasEmitter,
                 checking = checking,
-                activePackId = activePackId,
+                tvDevice = tvDevice,
+                stbDevice = stbDevice,
                 snackbarHostState = snackbarHostState,
+                onOpenTarget = { openTarget(it) },
+                onFindTarget = { screen = Screen.Wizard(it) },
                 onOpen = { screen = Screen.Remote(it) },
                 onFuzzer = { screen = Screen.Fuzzer },
-                onWizard = { screen = Screen.Wizard },
+                onEmitterCheck = { screen = Screen.EmitterCheck },
+                onImportExport = { screen = Screen.ImportExport },
                 onCheckUpdates = { checkForUpdates(showResult = true) },
                 onSettings = { screen = Screen.Settings },
             )
-            is Screen.Remote -> RemoteScreen(
-                device = s.device,
-                transmitter = transmitter,
-                snackbarHostState = snackbarHostState,
-                onMessage = { message = it },
-                onBack = { screen = Screen.Home },
-            )
+            is Screen.Remote -> {
+                val target = Target.forDevice(s.device)
+                val other = if (target == Target.STB) tvDevice else stbDevice
+                RemoteScreen(
+                    device = s.device,
+                    target = target,
+                    otherDevice = other,
+                    onSwitch = if (other != null) ({ screen = Screen.Remote(other) }) else null,
+                    transmitter = transmitter,
+                    store = store,
+                    snackbarHostState = snackbarHostState,
+                    onMessage = { message = it },
+                    onVerify = { screen = Screen.Verify(s.device) },
+                    onBack = { screen = Screen.Home },
+                )
+            }
             is Screen.Wizard -> WizardScreen(
+                target = s.target,
                 devices = library,
                 transmitter = transmitter,
                 snackbarHostState = snackbarHostState,
                 onMessage = { message = it },
                 onPicked = { device ->
-                    store.activePackId = device.id
-                    activePackId = device.id
+                    store.saveActivePack(s.target.key, device.id)
+                    if (s.target == Target.TV) tvPackId = device.id else stbPackId = device.id
                     screen = Screen.Remote(device)
                 },
                 onBack = { screen = Screen.Home },
             )
+            is Screen.Verify -> VerifyScreen(
+                device = s.device,
+                transmitter = transmitter,
+                store = store,
+                snackbarHostState = snackbarHostState,
+                onMessage = { message = it },
+                onDone = { screen = Screen.Remote(s.device) },
+            )
             is Screen.Fuzzer -> FuzzerScreen(
                 transmitter = transmitter,
                 store = store,
+                snackbarHostState = snackbarHostState,
+                onMessage = { message = it },
+                onSaved = { discovered = store.loadDiscovered() },
+                onBack = { screen = Screen.Home },
+            )
+            is Screen.EmitterCheck -> EmitterCheckScreen(
+                transmitter = transmitter,
+                snackbarHostState = snackbarHostState,
+                onMessage = { message = it },
+                onBack = { screen = Screen.Home },
+            )
+            is Screen.ImportExport -> ImportExportScreen(
+                transmitter = transmitter,
+                store = store,
+                activeDevices = listOfNotNull(tvDevice, stbDevice).distinctBy { it.id },
                 snackbarHostState = snackbarHostState,
                 onMessage = { message = it },
                 onSaved = { discovered = store.loadDiscovered() },
@@ -266,11 +327,15 @@ private fun HomeScreen(
     devices: List<IrDevice>,
     hasEmitter: Boolean,
     checking: Boolean,
-    activePackId: String?,
+    tvDevice: IrDevice?,
+    stbDevice: IrDevice?,
     snackbarHostState: SnackbarHostState,
+    onOpenTarget: (Target) -> Unit,
+    onFindTarget: (Target) -> Unit,
     onOpen: (IrDevice) -> Unit,
     onFuzzer: () -> Unit,
-    onWizard: () -> Unit,
+    onEmitterCheck: () -> Unit,
+    onImportExport: () -> Unit,
     onCheckUpdates: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -309,36 +374,47 @@ private fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(bottom = 96.dp),
         ) {
-            item { StatusCard(hasEmitter) }
+            item { StatusCard(hasEmitter, onClick = onEmitterCheck) }
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onWizard() },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    ),
+                Text(
+                    "My remotes",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            item {
+                TargetCard(
+                    target = Target.TV,
+                    device = tvDevice,
+                    onOpen = { onOpenTarget(Target.TV) },
+                    onFind = { onFindTarget(Target.TV) },
+                )
+            }
+            item {
+                TargetCard(
+                    target = Target.STB,
+                    device = stbDevice,
+                    onOpen = { onOpenTarget(Target.STB) },
+                    onFind = { onFindTarget(Target.STB) },
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "Find my remote",
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                "Auto-tests every pack and keeps the one your TV reacts to.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                        Icon(
-                            Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
+                    QuickCard(
+                        title = "IR emitter check",
+                        subtitle = "Test with a second phone camera",
+                        onClick = onEmitterCheck,
+                        modifier = Modifier.weight(1f),
+                    )
+                    QuickCard(
+                        title = "Paste / share codes",
+                        subtitle = "Pronto, LIRC or .ir text",
+                        onClick = onImportExport,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
             item {
@@ -350,7 +426,8 @@ private fun HomeScreen(
             }
             items(devices.size) { i ->
                 val d = devices[i]
-                DeviceCard(d, active = d.id == activePackId) { onOpen(d) }
+                val inUse = d.id == tvDevice?.id || d.id == stbDevice?.id
+                DeviceCard(d, active = inUse) { onOpen(d) }
             }
             item { Spacer(Modifier.height(8.dp)) }
         }
@@ -358,12 +435,95 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun StatusCard(hasEmitter: Boolean) {
+private fun TargetCard(
+    target: Target,
+    device: IrDevice?,
+    onOpen: () -> Unit,
+    onFind: () -> Unit,
+) {
+    val ready = device != null
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable { if (ready) onOpen() else onFind() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (ready) Color(0xFF12301C) else MaterialTheme.colorScheme.primaryContainer,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        target.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (ready) Color(0xFF7EE2A8) else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        target.model,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Icon(
+                    imageVector = if (ready) Icons.Filled.ChevronRight else Icons.Filled.Search,
+                    contentDescription = null,
+                    tint = if (ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            if (ready && device != null) {
+                Text(
+                    "Using ${device.name} · ${device.keys.size} buttons · tap to open",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onFind, contentPadding = PaddingValues(0.dp)) {
+                    Text("Change / re-find pack")
+                }
+            } else {
+                Text(
+                    "No pack locked yet — tap to auto-test packs and lock the one that makes it react.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(hasEmitter: Boolean, onClick: () -> Unit) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (hasEmitter) Color(0xFF12301C) else Color(0xFF3A1F1F),
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
     ) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -381,8 +541,8 @@ private fun StatusCard(hasEmitter: Boolean) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (hasEmitter) "Point the top edge of your phone at the device."
-                    else "This phone cannot send infrared signals.",
+                    if (hasEmitter) "Point the top edge at the device. Tap to verify with a second phone's camera."
+                    else "This phone cannot send infrared signals. Tap to check.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -409,7 +569,7 @@ private fun DeviceCard(device: IrDevice, active: Boolean, onClick: () -> Unit) {
                     if (active) {
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "ACTIVE",
+                            "IN USE",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF7EE2A8),
@@ -431,11 +591,28 @@ private fun DeviceCard(device: IrDevice, active: Boolean, onClick: () -> Unit) {
 @Composable
 private fun RemoteScreen(
     device: IrDevice,
+    target: Target,
+    otherDevice: IrDevice?,
+    onSwitch: (() -> Unit)?,
     transmitter: IrTransmitter,
+    store: RemoteStore,
     snackbarHostState: SnackbarHostState,
     onMessage: (String) -> Unit,
+    onVerify: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val dead = remember(device.id) { store.loadDeadKeys(device.id) }
+    val view = LocalView.current
+    // Keep the screen on while the remote is open so it does not lock mid-channel-change.
+    DisposableEffect(Unit) {
+        val previous = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = previous }
+    }
+
+    val tvForPunch = if (target == Target.STB) otherDevice else null
+    var punchThrough by remember(device.id) { mutableStateOf(tvForPunch != null) }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -447,6 +624,19 @@ private fun RemoteScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    if (onSwitch != null && otherDevice != null) {
+                        TextButton(onClick = onSwitch) {
+                            Text(
+                                if (Target.forDevice(otherDevice) == Target.TV) "TV" else "d2h",
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    IconButton(onClick = onVerify) {
+                        Icon(Icons.Filled.FactCheck, contentDescription = "Verify buttons")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -454,6 +644,23 @@ private fun RemoteScreen(
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            if (target == Target.STB && tvForPunch != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AssistChip(
+                        onClick = { punchThrough = !punchThrough },
+                        label = {
+                            Text(
+                                if (punchThrough) "VOL / MUTE → TV (${tvForPunch.name})"
+                                else "VOL / MUTE → d2h box",
+                            )
+                        },
+                    )
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -463,54 +670,98 @@ private fun RemoteScreen(
             ) {
                 items(device.keys.size) { index ->
                     val key = device.keys[index]
+                    val isDead = RemoteStore.keyId(key) in dead
                     RemoteKey(
                         label = key.label,
-                        onSend = { announce ->
-                            val ok = transmitter.send(
-                                key.protocol, key.address, key.command, key.subdevice,
-                                key.rawFrequency, key.rawPattern,
-                            )
+                        dimmed = isDead,
+                        onSend = { repeat, announce ->
+                            val canonical = canonicalKey(key.label)
+                            val tvKey = if (punchThrough && tvForPunch != null && canonical in VOLUME_KEYS) {
+                                tvForPunch.keys.firstOrNull { canonicalKey(it.label) == canonical }
+                            } else {
+                                null
+                            }
+                            val actual = tvKey ?: key
+                            val ok = if (repeat) {
+                                transmitter.sendRepeat(
+                                    actual.protocol, actual.address, actual.command, actual.subdevice,
+                                    actual.rawFrequency, actual.rawPattern,
+                                )
+                            } else {
+                                transmitter.send(
+                                    actual.protocol, actual.address, actual.command, actual.subdevice,
+                                    actual.rawFrequency, actual.rawPattern,
+                                )
+                            }
                             if (announce) {
-                                onMessage(if (ok) "${key.label} sent" else "No IR emitter")
+                                val via = if (tvKey != null) " (TV)" else ""
+                                onMessage(if (ok) "${key.label} sent$via" else "No IR emitter")
                             }
                         },
                     )
                 }
             }
             Text(
-                "Hold a button to repeat it.",
+                "Hold a button to repeat it · dimmed keys were marked dead in Verify. Tap the ✓ icon to verify buttons.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
             )
         }
     }
 }
 
+private val VOLUME_KEYS = setOf("VOL+", "VOL-", "MUTE")
+
+/** Maps label variants (VOL+, VOL_UP, VOLUME UP, CHANNELDOWN, …) to one canonical key name. */
+private fun canonicalKey(label: String): String {
+    val s = label.uppercase().replace(Regex("[\\s_\\-.]+"), "")
+    val mapped = when {
+        s.startsWith("VOLUME") -> s.replaceFirst("VOLUME", "VOL")
+        s.startsWith("CHANNEL") -> s.replaceFirst("CHANNEL", "CH")
+        else -> s
+    }
+    return when (mapped) {
+        "VOLUP", "VOL+" -> "VOL+"
+        "VOLDOWN", "VOLDN", "VOL-" -> "VOL-"
+        "CHUP", "CH+" -> "CH+"
+        "CHDOWN", "CHDN", "CH-" -> "CH-"
+        "PWR", "ONOFF", "STANDBY" -> "POWER"
+        "ENTER", "SELECT" -> "OK"
+        "RETURN" -> "BACK"
+        "SOURCE" -> "INPUT"
+        else -> mapped
+    }
+}
+
 /**
- * A remote key that fires once on tap and keeps repeating while held,
- * which is what volume and channel keys need on most TVs.
+ * A remote key that fires once on tap and keeps repeating while held: the first frame is the
+ * full command, subsequent frames use the protocol's repeat frame (e.g. NEC's short burst).
  */
 @Composable
 private fun RemoteKey(
     label: String,
-    onSend: (announce: Boolean) -> Unit,
+    dimmed: Boolean = false,
+    onSend: (repeat: Boolean, announce: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
+            .alpha(if (dimmed) 0.55f else 1f)
             .pointerInput(label) {
                 detectTapGestures(
                     onPress = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         val job = scope.launch {
-                            onSend(true)
+                            onSend(false, true)
                             delay(450)
                             var repeats = 0
-                            while (isActive && repeats < 40) {
-                                onSend(false)
+                            while (isActive && repeats < 60) {
+                                onSend(true, false)
                                 repeats++
                                 delay(110)
                             }
@@ -521,8 +772,8 @@ private fun RemoteKey(
                 )
             },
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+        color = if (dimmed) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
+        contentColor = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
             Text(
@@ -538,6 +789,7 @@ private fun RemoteKey(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WizardScreen(
+    target: Target,
     devices: List<IrDevice>,
     transmitter: IrTransmitter,
     snackbarHostState: SnackbarHostState,
@@ -546,7 +798,7 @@ private fun WizardScreen(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val candidates = remember(devices) { orderCandidates(devices) }
+    val candidates = remember(devices, target) { candidatesFor(devices, target) }
     var index by remember { mutableStateOf(0) }
     var lastSentOk by remember { mutableStateOf<Boolean?>(null) }
 
@@ -578,7 +830,7 @@ private fun WizardScreen(
                 val d = candidates[i]
                 autoPackIndex = i
                 index = i
-                for (key in pickTestKeys(d)) {
+                for (key in pickTestKeys(d, target)) {
                     if (!autoRunning) break@outer
                     val ok = transmitter.send(
                         key.protocol, key.address, key.command, key.subdevice,
@@ -605,7 +857,7 @@ private fun WizardScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Find my remote") },
+                title = { Text("Find ${target.model}", maxLines = 1) },
                 navigationIcon = {
                     IconButton(onClick = { stopAuto(); onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -627,7 +879,7 @@ private fun WizardScreen(
         ) {
             if (device == null) {
                 Text(
-                    "None of the bundled packs worked",
+                    "No matching packs for ${target.model}",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -670,24 +922,33 @@ private fun WizardScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
+                        current?.second?.let { k ->
+                            Text(
+                                "${k.protocol.label} · addr 0x%04X · cmd 0x%02X".format(k.address, k.command),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
                         Text(
                             "It moves to the next test every 2 seconds. Tap the green button the " +
-                                "instant the TV reacts.",
+                                "instant the device reacts — the code freezes on touch-down.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
 
-                Button(
-                    onClick = {
+                // Pick on touch-down: the exact pack/code that was just sent is locked in
+                // before the sweep can advance to the next one.
+                FreezeTapSurface(
+                    modifier = Modifier.fillMaxWidth().height(76.dp),
+                    enabled = nowSending != null,
+                    onTouchDown = {
                         val current = nowSending
                         stopAuto()
                         if (current != null) onPicked(current.first)
                     },
-                    enabled = nowSending != null,
-                    modifier = Modifier.fillMaxWidth().height(76.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                    onTap = {},
                 ) {
                     Text("IT WORKED — use this pack", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
@@ -717,8 +978,9 @@ private fun WizardScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "Point the top edge of your phone at the TV from about a metre away. " +
-                    "Let the app test each pack for you, and tap the green button when the TV reacts.",
+                "Point the top edge of your phone at ${target.model} from about a metre away. " +
+                    "Let the app test each pack for ${target.title.lowercase()} by itself, " +
+                    "and tap the green button the instant it reacts.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -728,7 +990,7 @@ private fun WizardScreen(
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
             ) {
-                Text("Auto-test all packs", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Auto-test packs for ${target.model}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
 
             if (autoFinished) {
@@ -742,7 +1004,7 @@ private fun WizardScreen(
 
             Text("Or test this pack by hand", style = MaterialTheme.typography.labelLarge)
 
-            val testKeys = remember(device) { pickTestKeys(device) }
+            val testKeys = remember(device, target) { pickTestKeys(device, target) }
             testKeys.forEach { key ->
                 OutlinedButton(
                     onClick = {
@@ -799,35 +1061,58 @@ private fun WizardScreen(
     }
 }
 
-/** Most likely packs for the BPL / Konka family first, everything else after. */
-private fun orderCandidates(devices: List<IrDevice>): List<IrDevice> {
-    val priority = listOf(
-        "Konka KK-Y199",
-        "Konka KK-Y250A",
-        "SOYO TV Konka2",
-        "Android TV MXQ",
-        "BPL TV-Code1",
-        "VIDEOCON TV",
-        "VIDEOCON SAT",
-    )
-    return devices
-        .filter { it.id != "discovered" }
-        .sortedBy { d ->
-            val i = priority.indexOfFirst { it.equals(d.name, ignoreCase = true) }
-            if (i >= 0) i else 100
-        }
+/**
+ * Picks two probe keys for a pack: POWER then VOL+ for the TV, POWER then CH+/OK for the d2h box.
+ * Falls back to the first two keys if the names differ.
+ */
+private fun pickTestKeys(device: IrDevice, target: Target): List<IrKey> {
+    val power = device.keys.firstOrNull { canonicalKey(it.label) == "POWER" } ?: device.keys.firstOrNull()
+    val second = if (target == Target.TV) {
+        device.keys.firstOrNull { canonicalKey(it.label) == "VOL+" }
+    } else {
+        device.keys.firstOrNull { canonicalKey(it.label) in setOf("CH+", "OK") }
+    }
+    val picked = listOfNotNull(power, second).distinctBy { it.label + it.command }
+    return picked.ifEmpty { device.keys.take(2) }
 }
 
-/** Picks POWER and VOL+ from a pack, falling back to its first two keys. */
-private fun pickTestKeys(device: IrDevice): List<IrKey> {
-    fun find(vararg needles: String): IrKey? = device.keys.firstOrNull { k ->
-        val l = k.label.uppercase()
-        needles.any { l.contains(it) }
+/**
+ * A button that reports touch-down immediately (unlike `onClick`, which waits for release).
+ * Used so a sweep can be frozen and the just-sent code captured before it advances.
+ */
+@Composable
+private fun FreezeTapSurface(
+    onTouchDown: () -> Unit,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = Color(0xFF2E7D32),
+    contentColor: Color = Color.White,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier.pointerInput(enabled) {
+            if (enabled) {
+                detectTapGestures(
+                    onPress = {
+                        onTouchDown()
+                        tryAwaitRelease()
+                    },
+                    onTap = { onTap() },
+                )
+            }
+        },
+        shape = MaterialTheme.shapes.medium,
+        color = if (enabled) color else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+        ) {
+            content()
+        }
     }
-    val power = find("POWER", "PWR", "ON/OFF", "STANDBY") ?: device.keys.firstOrNull()
-    val volUp = find("VOL+", "VOL +", "VOL_UP", "VOLUME+", "VOLUME UP", "VOLUME_UP", "VOL UP")
-    val picked = listOfNotNull(power, volUp).distinctBy { it.label + it.command }
-    return picked.ifEmpty { device.keys.take(2) }
 }
 
 private data class AddressPreset(
@@ -868,6 +1153,7 @@ private fun FuzzerScreen(
     var saveName by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     var protocolMenu by remember { mutableStateOf(false) }
+    var sweepProgress by remember { mutableStateOf<String?>(null) }
 
     fun buildKey(cmd: Int): IrKey = IrKey(
         label = "cmd %02X".format(cmd),
@@ -902,6 +1188,10 @@ private fun FuzzerScreen(
         val d = (delayText.toLongOrNull() ?: 500L).coerceAtLeast(150L)
         var cmd = commandText.toIntOrNull(16) ?: 0
         val proto = protocol
+        val presetIdx = ADDRESS_PRESETS.indexOfFirst {
+            it.protocol == proto && it.address.toIntOrNull(16) == addr
+        }
+        if (presetIdx >= 0) store.fuzzerPreset = presetIdx
         job = scope.launch {
             while (running && cmd <= 0xFF) {
                 val key = IrKey("cmd %02X".format(cmd), proto, addr, cmd, sub)
@@ -909,6 +1199,7 @@ private fun FuzzerScreen(
                 lastSent = key
                 commandText = "%02X".format(cmd)
                 store.fuzzerCommand = cmd
+                sweepProgress = "cmd 0x%02X".format(cmd)
                 cmd++
                 delay(d)
             }
@@ -916,26 +1207,42 @@ private fun FuzzerScreen(
         }
     }
 
-    /** Sweeps every command (0x00–0xFF) of every built-in preset by itself. */
+    /** Sweeps every command (0x00–0xFF) of every built-in preset, resuming where it stopped. */
     fun startAllSweep() {
         stopSweep()
         running = true
         val d = (delayText.toLongOrNull() ?: 500L).coerceAtLeast(150L)
         val sub = subdeviceText.toIntOrNull(16) ?: 0
+        val startPreset = store.fuzzerPreset.coerceIn(0, ADDRESS_PRESETS.lastIndex)
         job = scope.launch {
-            outer@ for (preset in ADDRESS_PRESETS) {
+            var stoppedEarly = false
+            outer@ for (pi in startPreset until ADDRESS_PRESETS.size) {
+                val preset = ADDRESS_PRESETS[pi]
                 protocol = preset.protocol
                 addressText = preset.address
                 val addr = preset.address.toIntOrNull(16) ?: 0
-                for (cmd in 0..0xFF) {
-                    if (!running) break@outer
+                val firstCmd = if (pi == startPreset) (store.fuzzerCommand and 0xFF) else 0
+                for (cmd in firstCmd..0xFF) {
+                    if (!running) {
+                        stoppedEarly = true
+                        break@outer
+                    }
                     val key = IrKey("cmd %02X".format(cmd), preset.protocol, addr, cmd, sub)
                     transmitter.send(preset.protocol, addr, cmd, sub)
                     lastSent = key
                     commandText = "%02X".format(cmd)
+                    store.fuzzerPreset = pi
                     store.fuzzerCommand = cmd
+                    sweepProgress = "${preset.label} · cmd 0x%02X · preset ${pi + 1}/${ADDRESS_PRESETS.size}".format(cmd)
                     delay(d)
                 }
+            }
+            if (!stoppedEarly) {
+                // Full sweep finished; rewind so the next run starts fresh.
+                store.fuzzerPreset = 0
+                store.fuzzerCommand = 0
+                sweepProgress = null
+                onMessage("Auto-test finished all presets")
             }
             running = false
         }
@@ -980,7 +1287,11 @@ private fun FuzzerScreen(
             ) {
                 ADDRESS_PRESETS.forEach { preset ->
                     AssistChip(
-                        onClick = { protocol = preset.protocol; addressText = preset.address },
+                        onClick = {
+                            protocol = preset.protocol
+                            addressText = preset.address
+                            store.fuzzerPreset = ADDRESS_PRESETS.indexOf(preset)
+                        },
                         label = { Text(preset.label) },
                     )
                 }
@@ -1067,20 +1378,20 @@ private fun FuzzerScreen(
                 Text("Auto-test every preset (Konka, Android TV, BPL)")
             }
 
-            Button(
-                onClick = {
-                    stopSweep()
+            // Touch-down freezes the sweep immediately; the saved code is exactly the one sent.
+            FreezeTapSurface(
+                onTouchDown = { stopSweep() },
+                onTap = {
                     val key = lastSent
                     if (key != null) {
                         saveName = "Button %02X".format(key.command)
                         showSave = true
                     }
                 },
-                enabled = lastSent != null,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                enabled = lastSent != null,
             ) {
-                Text("It worked — save this button")
+                Text("It worked — save this button", fontWeight = FontWeight.SemiBold)
             }
 
             val key = lastSent
@@ -1090,6 +1401,22 @@ private fun FuzzerScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            sweepProgress?.let { p ->
+                Text(
+                    "Sweep: $p",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            if (store.fuzzerPreset != 0 || store.fuzzerCommand != 0) {
+                TextButton(onClick = {
+                    store.fuzzerPreset = 0
+                    store.fuzzerCommand = 0
+                    commandText = "00"
+                    sweepProgress = null
+                    onMessage("Sweep position reset")
+                }) { Text("Reset sweep position to start") }
             }
         }
     }
@@ -1132,6 +1459,461 @@ private fun FuzzerScreen(
                 TextButton(onClick = { showSave = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VerifyScreen(
+    device: IrDevice,
+    transmitter: IrTransmitter,
+    store: RemoteStore,
+    snackbarHostState: SnackbarHostState,
+    onMessage: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    val keys = device.keys
+    var index by remember { mutableStateOf(0) }
+    var dead by remember(device.id) { mutableStateOf(store.loadDeadKeys(device.id)) }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Verify buttons", maxLines = 1) },
+                navigationIcon = {
+                    IconButton(onClick = onDone) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (index >= keys.size) {
+                val deadCount = keys.count { RemoteStore.keyId(it) in dead }
+                Text(
+                    "Verification complete",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "${keys.size - deadCount} of ${keys.size} buttons are marked working; " +
+                        "$deadCount marked dead. Dead buttons are dimmed on the remote.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open ${device.name}")
+                }
+                TextButton(onClick = { index = 0 }) { Text("Review again") }
+                return@Column
+            }
+
+            val key = keys[index]
+            Text(
+                "Button ${index + 1} of ${keys.size}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(key.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "${key.protocol.label} · addr 0x%04X · cmd 0x%02X".format(key.address, key.command),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Point the phone at ${Target.forDevice(device).model} and press Send. " +
+                    "Did it react? Mark it Works or Dead so the remote can dim the dead keys.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Button(
+                onClick = {
+                    val ok = transmitter.send(
+                        key.protocol, key.address, key.command, key.subdevice,
+                        key.rawFrequency, key.rawPattern,
+                    )
+                    onMessage(if (ok) "Sent ${key.label}" else "No IR emitter on this phone")
+                },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+            ) {
+                Text("Send ${key.label}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = {
+                        val id = RemoteStore.keyId(key)
+                        dead = dead + id
+                        store.saveDeadKeys(device.id, dead)
+                        index++
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2E2E)),
+                ) {
+                    Text("Dead")
+                }
+                Button(
+                    onClick = {
+                        val id = RemoteStore.keyId(key)
+                        dead = dead - id
+                        store.saveDeadKeys(device.id, dead)
+                        index++
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                ) {
+                    Text("Works")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = { index++ }, modifier = Modifier.weight(1f)) {
+                    Text("Skip")
+                }
+                if (index > 0) {
+                    OutlinedButton(onClick = { index-- }, modifier = Modifier.weight(1f)) {
+                        Text("Previous")
+                    }
+                }
+            }
+
+            if (RemoteStore.keyId(key) in dead) {
+                Text(
+                    "This button is currently marked dead.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFFFC46B),
+                )
+            }
+            TextButton(onClick = {
+                dead = emptySet()
+                store.saveDeadKeys(device.id, dead)
+                onMessage("Cleared dead marks for ${device.name}")
+            }) { Text("Clear all dead marks for this pack") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EmitterCheckScreen(
+    transmitter: IrTransmitter,
+    snackbarHostState: SnackbarHostState,
+    onMessage: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var auto by remember { mutableStateOf(false) }
+    var confirmed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(auto) {
+        while (auto) {
+            if (!transmitter.sendTestPulse()) {
+                onMessage("This phone reported no IR emitter")
+                auto = false
+                break
+            }
+            delay(350)
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("IR emitter check") },
+                navigationIcon = {
+                    IconButton(onClick = { auto = false; onBack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(
+                "Check the blaster with a second phone",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "1. Open the Camera app on another phone (the front camera usually sees IR best).\n" +
+                    "2. Point the top edge of this phone at that camera from about 10–20 cm.\n" +
+                    "3. Send a pulse below.\n\n" +
+                    "A working IR blaster shows a purple/white flicker on the other phone's screen. " +
+                    "Your eyes cannot see IR, but most phone cameras can.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = {
+                    val ok = transmitter.sendTestPulse()
+                    onMessage(
+                        if (ok) "Pulse sent — look at the other phone's camera"
+                        else "This phone reported no IR emitter",
+                    )
+                },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+            ) {
+                Text("Send one IR pulse", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            Button(
+                onClick = { auto = !auto },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (auto) Color(0xFFB3261E) else Color(0xFF1F5F8B),
+                ),
+            ) {
+                Text(if (auto) "Stop continuous pulses" else "Pulse continuously (easier to see)")
+            }
+            Text(
+                "Android reports IR emitter: ${if (transmitter.hasEmitter) "available" else "NOT available"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (confirmed) {
+                Text(
+                    "Emitter works. Close this screen and lock the TV / d2h pack with Find.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF7EE2A8),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = {
+                        auto = false
+                        confirmed = true
+                        onMessage("IR emitter confirmed")
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                ) {
+                    Text("I see the flicker")
+                }
+                OutlinedButton(
+                    onClick = {
+                        auto = false
+                        confirmed = false
+                        onMessage("Try the front camera or another camera app — some filter IR. Also check the phone's IR blaster setting.")
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                ) {
+                    Text("I see nothing")
+                }
+            }
+            TextButton(onClick = { auto = false; onBack() }) { Text("Back to home") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ImportExportScreen(
+    transmitter: IrTransmitter,
+    store: RemoteStore,
+    activeDevices: List<IrDevice>,
+    snackbarHostState: SnackbarHostState,
+    onMessage: (String) -> Unit,
+    onSaved: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    var input by remember { mutableStateOf("") }
+    var parsed by remember { mutableStateOf<List<IrKey>>(emptyList()) }
+    var parseError by remember { mutableStateOf<String?>(null) }
+
+    fun shareKeys(name: String, keys: List<IrKey>) {
+        if (keys.isEmpty()) {
+            onMessage("Nothing to share yet")
+            return
+        }
+        try {
+            val dir = File(context.filesDir, "export").apply { mkdirs() }
+            val file = File(dir, name)
+            file.writeText(CodeImport.toFlipper(keys))
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, name)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, "Share $name"))
+        } catch (e: Exception) {
+            onMessage("Share failed: ${e.message}")
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Paste / share codes") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Paste a code to test", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Paste Flipper .ir text, learned Pronto Hex (starting 0000), LIRC raw_codes, or raw " +
+                    "microsecond durations. Handy when someone posts a working code for your TV or d2h online.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = input,
+                onValueChange = { input = it },
+                label = { Text("Pasted code") },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = {
+                        val result = CodeImport.parseAuto(input)
+                        parsed = result
+                        parseError = if (result.isEmpty()) {
+                            "Could not recognise that code. Supported: Flipper .ir, Pronto Hex (0000 …), LIRC raw_codes, raw numbers."
+                        } else {
+                            null
+                        }
+                        if (result.isNotEmpty()) onMessage("Found ${result.size} button(s)")
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Parse")
+                }
+                OutlinedButton(
+                    onClick = { input = ""; parsed = emptyList(); parseError = null },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Clear")
+                }
+            }
+            parseError?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF8A8A))
+            }
+
+            if (parsed.isNotEmpty()) {
+                Text("Parsed buttons", style = MaterialTheme.typography.labelLarge)
+                parsed.forEach { k ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(k.label, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${k.protocol.label} · addr 0x%04X · cmd 0x%02X".format(k.address, k.command),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(onClick = {
+                                val ok = transmitter.send(
+                                    k.protocol, k.address, k.command, k.subdevice,
+                                    k.rawFrequency, k.rawPattern,
+                                )
+                                onMessage(if (ok) "Sent ${k.label}" else "No IR emitter")
+                            }) { Text("Send") }
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        val list = store.loadDiscovered().toMutableList()
+                        val base = list.size
+                        parsed.forEachIndexed { i, k ->
+                            val label = if (k.label.isBlank() || k.label == "Pasted code") {
+                                "Imported ${base + i + 1}"
+                            } else {
+                                k.label
+                            }
+                            list.add(k.copy(label = label))
+                        }
+                        store.saveDiscovered(list)
+                        onSaved()
+                        onMessage("Saved ${parsed.size} button(s) to My Discovered Buttons")
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Save all to My Discovered Buttons")
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Text("Export & share", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Writes a Flipper .ir file you can share with anyone (or post to the project).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = { shareKeys("omniremote-discovered.ir", store.loadDiscovered()) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Share My Discovered Buttons (.ir)")
+            }
+            activeDevices.forEach { d ->
+                OutlinedButton(
+                    onClick = { shareKeys(d.name.replace(' ', '_') + ".ir", d.keys) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Share ${d.name} (.ir)")
+                }
+            }
+        }
     }
 }
 

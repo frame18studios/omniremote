@@ -25,6 +25,17 @@ class RemoteStore(context: Context) {
         prefs.edit().putString(KEY_DISCOVERED, arr.toString()).apply()
     }
 
+    /** Pack id chosen with the "Find my remote" wizard for a target ("tv" / "stb"). */
+    fun loadActivePack(targetKey: String): String? {
+        prefs.getString(KEY_ACTIVE_PREFIX + targetKey, null)?.let { return it }
+        // Migrate the single active pack saved by earlier versions to the TV slot.
+        return if (targetKey == "tv") prefs.getString(KEY_ACTIVE_PACK, null) else null
+    }
+
+    fun saveActivePack(targetKey: String, packId: String?) {
+        prefs.edit().putString(KEY_ACTIVE_PREFIX + targetKey, packId).apply()
+    }
+
     /** Pack id chosen with the "Find my remote" wizard, if any. */
     var activePackId: String?
         get() = prefs.getString(KEY_ACTIVE_PACK, null)
@@ -38,6 +49,28 @@ class RemoteStore(context: Context) {
         set(value) {
             prefs.edit().putInt(KEY_FUZZER_CMD, value).apply()
         }
+
+    /** Preset index the "Auto-test every preset" sweep stopped at. */
+    var fuzzerPreset: Int
+        get() = prefs.getInt(KEY_FUZZER_PRESET, 0)
+        set(value) {
+            prefs.edit().putInt(KEY_FUZZER_PRESET, value).apply()
+        }
+
+    /** Keys the user marked as dead while verifying a device. */
+    fun loadDeadKeys(deviceId: String): Set<String> {
+        val raw = prefs.getString(KEY_DEAD_PREFIX + deviceId, null) ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    fun saveDeadKeys(deviceId: String, dead: Set<String>) {
+        val arr = JSONArray()
+        dead.forEach { arr.put(it) }
+        prefs.edit().putString(KEY_DEAD_PREFIX + deviceId, arr.toString()).apply()
+    }
 
     private fun toJson(k: IrKey): JSONObject = JSONObject().apply {
         put("label", k.label)
@@ -68,6 +101,13 @@ class RemoteStore(context: Context) {
     companion object {
         private const val KEY_DISCOVERED = "discovered_keys"
         private const val KEY_ACTIVE_PACK = "active_pack"
+        private const val KEY_ACTIVE_PREFIX = "active_pack_"
         private const val KEY_FUZZER_CMD = "fuzzer_command"
+        private const val KEY_FUZZER_PRESET = "fuzzer_preset"
+        private const val KEY_DEAD_PREFIX = "dead_keys_"
+
+        /** Stable identity for a key inside a pack, used by the verified/dead map. */
+        fun keyId(k: IrKey): String =
+            "${k.protocol.name}:${k.address}:${k.command}:${k.subdevice}:${k.label}"
     }
 }

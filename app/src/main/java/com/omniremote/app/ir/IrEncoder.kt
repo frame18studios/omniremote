@@ -15,27 +15,31 @@ object IrEncoder {
         subdevice: Int = 0,
         rawFrequency: Int = 38000,
         rawPattern: List<Int> = emptyList(),
+        toggle: Boolean = false,
     ): Signal = when (protocol) {
         IrProtocol.NEC -> nec(address, command, extended = false)
         IrProtocol.NECEXT -> nec(address, command, extended = true)
         IrProtocol.NEC42 -> nec42(address, command)
+        IrProtocol.NEC42EXT -> nec42ext(address, command)
         IrProtocol.SAMSUNG32 -> samsung(address, command)
         IrProtocol.SAMSUNG36 -> samsung36(address, command)
         IrProtocol.SONY12 -> sony(address, command, bits = 12)
         IrProtocol.SONY15 -> sony(address, command, bits = 15)
         IrProtocol.SONY20 -> sony(address, command, bits = 20)
-        IrProtocol.RC5 -> rc5(address, command)
-        IrProtocol.RC6, IrProtocol.RC6A -> rc6(address, command)
+        IrProtocol.RC5 -> rc5(address, command, toggle)
+        IrProtocol.RC5X -> rc5x(address, command, toggle)
+        IrProtocol.RC6, IrProtocol.RC6A -> rc6(address, command, toggle)
         IrProtocol.KONKA -> konka(address, command)
         IrProtocol.PANASONIC -> panasonic(address, command, subdevice)
         IrProtocol.JVC -> jvc(address, command)
         IrProtocol.THOMSON -> thomson(address, command)
         IrProtocol.SHARP -> sharp(address, command, subdevice)
         IrProtocol.PIONEER -> pioneer(address, command)
-        IrProtocol.DENON -> necLike(address, command, 38000, 9000, 4500, 560, 1690)
-        IrProtocol.SANYO -> necLike(address, command, 42000, 9000, 4500, 560, 1690)
-        IrProtocol.MITSUBISHI -> necLike(address, command, 38000, 9000, 4500, 560, 1687)
+        IrProtocol.DENON -> denon(address, command)
+        IrProtocol.SANYO -> sanyo(address, command)
+        IrProtocol.MITSUBISHI -> mitsubishi(address, command)
         IrProtocol.RCA -> rca(address, command)
+        IrProtocol.RCMM -> rcmm(address, command)
         IrProtocol.RAW -> Signal(rawFrequency, rawPattern.toIntArray())
     }
 
@@ -51,10 +55,13 @@ object IrEncoder {
         subdevice: Int = 0,
         rawFrequency: Int = 38000,
         rawPattern: List<Int> = emptyList(),
+        toggle: Boolean = false,
     ): Signal = when (protocol) {
-        IrProtocol.NEC, IrProtocol.NECEXT, IrProtocol.NEC42 ->
+        IrProtocol.NEC, IrProtocol.NECEXT, IrProtocol.NEC42, IrProtocol.NEC42EXT, IrProtocol.SANYO ->
             Signal(38000, intArrayOf(9000, 2250, 563))
-        else -> encode(protocol, address, command, subdevice, rawFrequency, rawPattern)
+        IrProtocol.SAMSUNG32 ->
+            Signal(38000, intArrayOf(4500, 4500, 550, 1650, 550))
+        else -> encode(protocol, address, command, subdevice, rawFrequency, rawPattern, toggle)
     }
 
     /** Standard 38 kHz NEC. `extended = false` -> 8-bit address; true -> 16-bit address. */
@@ -76,9 +83,9 @@ object IrEncoder {
                 (cmd.toLong() shl 16) or
                 (((cmd.inv() and 0xFF).toLong()) shl 24)
         } else {
+            // NECext: 16-bit address + 16-bit command, sent LSB first.
             (address.toLong() and 0xFFFF) or
-                (cmd.toLong() shl 16) or
-                (((cmd.inv() and 0xFF).toLong()) shl 24)
+                ((command.toLong() and 0xFFFF) shl 16)
         }
 
         for (i in 0 until 32) bit(((frame shr i) and 1L).toInt())
@@ -117,7 +124,10 @@ object IrEncoder {
         return Signal(frequency, p.toIntArray())
     }
 
-    /** NEC42: 13-bit address + 8-bit command + 8-bit inverted command + 13-bit inverted address. */
+    /**
+     * NEC42: 42 bits, LSB first — 13-bit address, 13-bit inverted address,
+     * 8-bit command, 8-bit inverted command (Flipper firmware `ir_nec.c`).
+     */
     fun nec42(address: Int, command: Int): Signal {
         val p = ArrayList<Int>(96)
         p.add(9000)
@@ -131,9 +141,28 @@ object IrEncoder {
         val addr = address and 0x1FFF
         val cmd = command and 0xFF
         for (i in 0 until 13) bit((addr shr i) and 1)
+        for (i in 0 until 13) bit(((addr.inv() shr i) and 1))
         for (i in 0 until 8) bit((cmd shr i) and 1)
         for (i in 0 until 8) bit(((cmd.inv() shr i) and 1))
-        for (i in 0 until 13) bit(((addr.inv() shr i) and 1))
+        p.add(562)
+        return Signal(38000, p.toIntArray())
+    }
+
+    /** NEC42ext: 42 bits, LSB first — 26-bit address followed by 16-bit command. */
+    fun nec42ext(address: Int, command: Int): Signal {
+        val p = ArrayList<Int>(96)
+        p.add(9000)
+        p.add(4500)
+
+        fun bit(b: Int) {
+            p.add(562)
+            p.add(if (b == 1) 1687 else 562)
+        }
+
+        val addr = address and 0x3FFFFFF
+        val cmd = command and 0xFFFF
+        for (i in 0 until 26) bit((addr shr i) and 1)
+        for (i in 0 until 16) bit((cmd shr i) and 1)
         p.add(562)
         return Signal(38000, p.toIntArray())
     }
@@ -208,10 +237,17 @@ object IrEncoder {
     }
 
     /** Philips RC5, 36 kHz bi-phase, 14 bits (2 start + toggle + 5 address + 6 command). */
-    fun rc5(address: Int, command: Int, toggle: Boolean = false): Signal {
+    fun rc5(address: Int, command: Int, toggle: Boolean = false): Signal =
+        rc5Bits(address, command, toggle, extended = false)
+
+    /** Philips RC5X: the 7th command bit is carried inverted in the second start bit. */
+    fun rc5x(address: Int, command: Int, toggle: Boolean = false): Signal =
+        rc5Bits(address, command, toggle, extended = true)
+
+    private fun rc5Bits(address: Int, command: Int, toggle: Boolean, extended: Boolean): Signal {
         val bits = ArrayList<Boolean>(14)
         bits.add(true)
-        bits.add(true)
+        bits.add(if (extended) (((command shr 6) and 1) == 0) else true)
         bits.add(toggle)
         for (i in 4 downTo 0) bits.add(((address shr i) and 1) == 1)
         for (i in 5 downTo 0) bits.add(((command shr i) and 1) == 1)
@@ -378,48 +414,153 @@ object IrEncoder {
         return Signal(33000, p.toIntArray())
     }
 
-    /** Sharp, 38 kHz: 3820/1680 header, 15 bits (5-bit address, 8-bit command, 2-bit extension). */
+    /**
+     * Sharp, 38 kHz, 15 bits sent twice: the first frame carries the 5-bit address,
+     * 8-bit command, expansion bit (1) and check bit (0); the second frame repeats the
+     * address but inverts the low 10 bits (`ir_Sharp.cpp`). No header; the frame is
+     * 260 µs mark, 1820 µs one-space / 780 µs zero-space, followed by a ~43.6 ms gap.
+     * `subdevice` overrides expansion (bit 0) and check (bit 1); 0 means the standard 1/0.
+     */
     fun sharp(address: Int, command: Int, subdevice: Int = 0): Signal {
-        val p = ArrayList<Int>(40)
-        p.add(3820)
-        p.add(1680)
-
-        fun bit(b: Int) {
-            p.add(470)
-            p.add(if (b == 1) 1450 else 470)
-        }
-
-        val addr = address and 0x1F
-        val cmd = command and 0xFF
-        val ext = subdevice and 0x03
-        for (i in 0 until 5) bit((addr shr i) and 1)
-        for (i in 0 until 8) bit((cmd shr i) and 1)
-        for (i in 0 until 2) bit((ext shr i) and 1)
+        val expansion = if (subdevice == 0) 1 else subdevice and 1
+        val check = if (subdevice == 0) 0 else (subdevice shr 1) and 1
+        val frame = ((address and 0x1F) shl 10) or
+            ((command and 0xFF) shl 2) or
+            (expansion shl 1) or check
+        val p = ArrayList<Int>(64)
+        appendSharpFamily(p, frame, header = false)
+        p.add(SHARP_GAP)
+        appendSharpFamily(p, frame xor 0x3FF, header = false)
         return Signal(38000, p.toIntArray())
     }
 
-    /** Pioneer, 40 kHz: 8500/4225 header, 32-bit NEC-style frame (address, ~address, command, ~command). */
-    fun pioneer(address: Int, command: Int): Signal =
-        necLike(address, command, 40000, 8500, 4225, 560, 1687)
+    /**
+     * Denon (Sharp-family 15-bit), 38 kHz: header 263/789, bit mark 263,
+     * one-space 1841, zero-space 789, sent twice with only the address preserved.
+     */
+    fun denon(address: Int, command: Int): Signal {
+        val frame = ((address and 0x1F) shl 10) or ((command and 0xFF) shl 2)
+        val p = ArrayList<Int>(70)
+        appendSharpFamily(p, frame, header = true)
+        p.add(SHARP_GAP)
+        appendSharpFamily(p, frame xor 0x3FF, header = true)
+        return Signal(38000, p.toIntArray())
+    }
 
-    /** RCA, 58 kHz: 4000/4000 header, 20 bits (4-bit device, inverted device, command, inverted command). */
-    fun rca(address: Int, command: Int): Signal {
-        val p = ArrayList<Int>(48)
-        p.add(4000)
-        p.add(4000)
+    private fun appendSharpFamily(p: ArrayList<Int>, frame: Int, header: Boolean) {
+        val bitMark = if (header) 263 else 260
+        val oneSpace = if (header) 1841 else 1820
+        val zeroSpace = if (header) 789 else 780
+        if (header) {
+            p.add(263)
+            p.add(789)
+        }
+        for (i in 14 downTo 0) {
+            p.add(bitMark)
+            p.add(if (((frame shr i) and 1) == 1) oneSpace else zeroSpace)
+        }
+        p.add(bitMark)
+    }
+
+    private const val SHARP_GAP = 43602
+
+    /**
+     * Pioneer, 40 kHz: 8500/4225 header, 33 bits LSB first — address, ~address,
+     * command, ~command and a trailing zero bit (`ir_pioneer.c`).
+     */
+    fun pioneer(address: Int, command: Int): Signal {
+        val p = ArrayList<Int>(72)
+        p.add(8500)
+        p.add(4225)
 
         fun bit(b: Int) {
             p.add(500)
             p.add(if (b == 1) 1500 else 500)
         }
 
-        val dev = address and 0x0F
+        val addr = address and 0xFF
         val cmd = command and 0xFF
-        for (i in 0 until 4) bit((dev shr i) and 1)
-        for (i in 0 until 4) bit(((dev.inv() shr i) and 1))
+        for (i in 0 until 8) bit((addr shr i) and 1)
+        for (i in 0 until 8) bit(((addr.inv() shr i) and 1))
         for (i in 0 until 8) bit((cmd shr i) and 1)
-        for (i in 0 until 4) bit(((cmd.inv() shr i) and 1))
+        for (i in 0 until 8) bit(((cmd.inv() shr i) and 1))
+        bit(0)
         p.add(500)
-        return Signal(58000, p.toIntArray())
+        return Signal(40000, p.toIntArray())
+    }
+
+    /**
+     * RCA, 38 kHz: 4000/4000 header, 24 bits LSB first — 4-bit address, 8-bit command,
+     * 4-bit inverted address, 8-bit inverted command (`ir_rca.c`).
+     */
+    fun rca(address: Int, command: Int): Signal {
+        val p = ArrayList<Int>(56)
+        p.add(4000)
+        p.add(4000)
+
+        fun bit(b: Int) {
+            p.add(500)
+            p.add(if (b == 1) 2000 else 1000)
+        }
+
+        val addr = address and 0x0F
+        val cmd = command and 0xFF
+        val frame = addr.toLong() or
+            (cmd.toLong() shl 4) or
+            ((addr.inv() and 0x0F).toLong() shl 12) or
+            ((cmd.inv() and 0xFF).toLong() shl 16)
+        for (i in 0 until 24) bit(((frame shr i) and 1L).toInt())
+        p.add(500)
+        return Signal(38000, p.toIntArray())
+    }
+
+    /**
+     * Sanyo LC7461: a 42-bit NEC variant at 38 kHz — 13-bit address, inverted address,
+     * 8-bit command and inverted command.
+     */
+    fun sanyo(address: Int, command: Int): Signal = nec42(address, command)
+
+    /**
+     * Mitsubishi, 33 kHz, 16 bits MSB first (address byte then command byte), no header:
+     * 300 µs mark, 2100 µs one-space, 900 µs zero-space (`ir_Mitsubishi.cpp`).
+     */
+    fun mitsubishi(address: Int, command: Int): Signal {
+        val p = ArrayList<Int>(40)
+
+        fun bit(b: Int) {
+            p.add(300)
+            p.add(if (b == 1) 2100 else 900)
+        }
+
+        val frame = ((address and 0xFF) shl 8) or (command and 0xFF)
+        for (i in 15 downTo 0) bit((frame shr i) and 1)
+        p.add(300)
+        return Signal(33000, p.toIntArray())
+    }
+
+    /**
+     * Philips RC-MM, 36 kHz: 416/277 header, 166 µs bit marks, two bits per symbol
+     * MSB first with spaces 277/444/611/777 µs for 00/01/10/11 (`ir_RCMM.cpp`).
+     * Encodes the 24-bit frame `address(12) << 12 | command(12)`.
+     */
+    fun rcmm(address: Int, command: Int): Signal {
+        val p = ArrayList<Int>(40)
+        p.add(416)
+        p.add(277)
+        val data = ((address and 0xFFF) shl 12) or (command and 0xFFF)
+        for (shift in 22 downTo 0 step 2) {
+            val symbol = (data shr shift) and 0x3
+            p.add(166)
+            p.add(
+                when (symbol) {
+                    0 -> 277
+                    1 -> 444
+                    2 -> 611
+                    else -> 777
+                },
+            )
+        }
+        p.add(166)
+        return Signal(36000, p.toIntArray())
     }
 }

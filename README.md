@@ -13,28 +13,44 @@ Built first to control a **BPL 55U-A4310 Android TV (Konka board)** and a
 
 ## What works
 
+- **Two remotes, side by side** — one screen for the **BPL 55U-A4310 Android TV** and one for
+  the **Videocon d2h box**. Open either, switch between them from the top bar, and each keeps
+  its own locked code pack.
 - **Code packs** bundled from [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB):
   BPL (RC5), Konka `KK-Y199` / `KK-Y250A` (NECext `0x0119`), Android TV (NEC `0x01`),
   Videocon TV and Videocon SAT (raw). Every button is tappable.
-- **Full remote grid** — tap any button to transmit, hold a button to repeat it
-  (needed for volume and channel on most TVs).
-- **Find my remote wizard** — *Auto-test all packs* sends POWER/VOL+ for every bundled pack in
-  likelihood order (Konka first) by itself, every 2 seconds, and moves on automatically.
-  Tap the big **IT WORKED** button the instant the TV reacts and that pack becomes your active
-  pack. Manual single-key testing is still there underneath.
+- **Full remote grid** — tap any button to transmit, hold a button to repeat it using the
+  protocol's real repeat frame (NEC short burst, Samsung repeat, RC5/RC6 toggle bit kept
+  stable while held).
+- **Volume punch-through** on the d2h remote: VOL/MUTE can be routed to the TV instead of
+  the box.
+- **Find my remote wizard** per device — *Auto-test packs* sends POWER plus VOL+ (TV) or
+  CH+/OK (d2h) for every matching pack, every 2 seconds. The **IT WORKED** button freezes the
+  sweep on touch-down, so you lock exactly the code that was just sent.
 - **Code fuzzer / signal finder** — sweep the command byte for a chosen protocol + address
   (with presets for Konka `0119` / `0109` / `011B` / `0101`, Android TV `01`, BPL RC5 `18`),
-  or hit *Auto-test every preset* to sweep all of them unattended; tap *It worked* the moment
-  the device reacts and save the button to *My Discovered Buttons*. The sweep position is
-  remembered so you can pick up where you stopped.
-- **Persistence** — discovered buttons are stored locally and shown as a device.
+  or hit *Auto-test every preset* to sweep all of them unattended. Preset and command
+  position are remembered, so a sweep resumes where it stopped; a *Reset sweep position*
+  button rewinds it to the start.
+- **IR emitter check** — a camera-based check: sends pulses while you watch the blaster
+  through a second phone's camera (IR shows as a purple/white flicker).
+- **Verify buttons** — walk every key of a pack, send it, mark it *Works* or *Dead*. Dead
+  keys are dimmed on the remote grid, and the map is persisted per pack.
+- **Paste / share codes** — import Flipper `.ir`, Pronto Hex, LIRC `raw_codes` or plain raw
+  microsecond lists, test them, save them to *My Discovered Buttons*, and export/share `.ir`
+  files.
+- **Persistence** — discovered buttons, locked packs, sweep position and dead-key maps are
+  stored locally.
 - **In-app updates** — the app asks the GitHub API for the latest Release and installs the
   new APK itself. No store, no browser, no manual sideloading after the first install.
 
 ## Supported protocols
 
-NEC, NECext, Samsung32, Sony SIRC 12/15/20, RC5, Konka, Panasonic (Kaseikyo), and raw
-microsecond patterns.
+NEC, NECext, NEC42, NEC42ext, Samsung32/36, Sony SIRC 12/15/20, RC5, RC5X, RC6/RC6A, RCMM,
+Konka, Panasonic (Kaseikyo), JVC, Thomson, Sharp, Denon, Pioneer, Sanyo, Mitsubishi, RCA and
+raw microsecond patterns. Encoders follow the Flipper Zero firmware timings (the reference
+Flipper `.ir` files were written against) and IRremoteESP8266 constants for the remaining
+protocols.
 
 ## Install
 
@@ -119,9 +135,9 @@ Growing to the full IR database is a matter of bundling more files.
 ```
 app/src/main/java/com/omniremote/app/
   ir/        protocol encoders, .ir parser, ConsumerIrManager wrapper
-  data/      asset library loader, discovered-button storage
+  data/      asset library loader, storage, device profiles, code import/export
   update/    GitHub release checker, APK downloader/installer
-  ui/        Compose screens (home, remote, fuzzer, settings)
+  ui/        Compose screens (home, remote, wizard, verify, fuzzer, import/export, settings)
   model/     IrKey / IrDevice
 ```
 
