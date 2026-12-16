@@ -11,6 +11,9 @@ control for the same devices.
 Built first to control a **BPL 55U-A4310 Android TV (Konka board)** and a
 **Videocon d2h set-top box**, and designed to grow into a full IR + Wi-Fi remote.
 
+The app icon is a white remote with a round button, emitting one warm IR arc and two blue
+wireless arcs on a navy tile (adaptive, legacy and Android 13 themed-icon layers).
+
 ## What works
 
 - **Two remotes, side by side** — one screen for the **BPL 55U-A4310 Android TV** and one for
@@ -19,9 +22,11 @@ Built first to control a **BPL 55U-A4310 Android TV (Konka board)** and a
 - **Code packs** bundled from [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB):
   BPL (RC5), Konka `KK-Y199` / `KK-Y250A` (NECext `0x0119`), Android TV (NEC `0x01`),
   Videocon TV and Videocon SAT (raw). Every button is tappable.
-- **Full remote grid** — tap any button to transmit, hold a button to repeat it using the
-  protocol's real repeat frame (NEC short burst, Samsung repeat, RC5/RC6 toggle bit kept
-  stable while held).
+- **Redesigned remote screen** — keys are grouped into Power, Navigation, Volume & channel,
+  Numbers, Media and Other, ordered per device, with a round D-pad cluster (▲ ◀ OK ▶ ▼) on
+  top of the usual button grid. Tap to transmit, hold to repeat using the protocol's real
+  repeat frame (NEC short burst, Samsung repeat, RC5/RC6 toggle bit kept stable while held).
+  The screen stays awake while a remote is open.
 - **Volume punch-through** on the d2h remote: VOL/MUTE can be routed to the TV instead of
   the box.
 - **Find my remote wizard** per device — *Auto-test packs* sends POWER plus VOL+ (TV) or
