@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 108 108">
+  <!-- launcher mask preview (circle) -->
+  <defs>
+    <clipPath id="mask"><circle cx="54" cy="54" r="54"/></clipPath>
+  </defs>
+  <g clip-path="url(#mask)">
+    <rect width="108" height="108" fill="#0B1220"/>
+    <!-- IR arc (amber, inner) -->
+    <path d="M40,50 A14,14 0 0,1 68,50" fill="none" stroke="#FFB74D" stroke-width="6" stroke-linecap="round"/>
+    <!-- Wi-Fi arc (cyan, outer) -->
+    <path d="M30,50 A24,24 0 0,1 78,50" fill="none" stroke="#4FC3F7" stroke-width="6" stroke-linecap="round"/>
+    <!-- remote body -->
+    <path d="M45,63 A9,9 0 0,1 54,54 A9,9 0 0,1 63,63 V77 A9,9 0 0,1 54,86 A9,9 0 0,1 45,77 V63 Z" fill="#F4F8FC"/>
+    <!-- power/IR dot -->
+    <circle cx="54" cy="62" r="2.5" fill="#FFB74D"/>
+    <!-- button -->
+    <circle cx="54" cy="74" r="4" fill="#4FC3F7"/>
+  </g>
+</svg>

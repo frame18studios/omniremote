@@ -1,3 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy (pre-adaptive) launcher icon: navy tile with the remote mark. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -5,32 +7,39 @@
     android:viewportHeight="108">
 
     <path
-        android:fillColor="#0B0F14"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#0B1224"
+        android:pathData="M18,0 H90 A18,18 0 0,1 108,18 V90 A18,18 0 0,1 90,108 H18 A18,18 0 0,1 0,90 V18 A18,18 0 0,1 18,0 Z" />
 
     <path
-        android:fillColor="#6FD3FF"
-        android:pathData="M54,62m-6,0a6,6 0 1,0 12,0a6,6 0 1,0 -12,0" />
-
-    <path
-        android:strokeColor="#6FD3FF"
-        android:strokeWidth="4"
+        android:strokeColor="#FF5A36"
+        android:strokeWidth="5"
         android:strokeLineCap="round"
         android:fillColor="#00000000"
-        android:pathData="M41,62 A13,13 0 0,1 67,62" />
+        android:pathData="M48.6,42.5 A7,7 0 0,1 59.4,42.5" />
 
     <path
-        android:strokeColor="#6FD3FF"
-        android:strokeWidth="4"
+        android:strokeColor="#2BA7F0"
+        android:strokeWidth="5"
         android:strokeLineCap="round"
         android:fillColor="#00000000"
-        android:pathData="M33,62 A21,21 0 0,1 75,62" />
+        android:pathData="M44.0,38.6 A13,13 0 0,1 64.0,38.6" />
 
     <path
-        android:strokeColor="#6FD3FF"
-        android:strokeWidth="4"
+        android:strokeColor="#2BA7F0"
+        android:strokeWidth="5"
         android:strokeLineCap="round"
         android:fillColor="#00000000"
-        android:pathData="M25,62 A29,29 0 0,1 83,62" />
+        android:pathData="M39.4,34.8 A19,19 0 0,1 68.6,34.8" />
 
+    <path
+        android:fillColor="#F4F8FC"
+        android:pathData="M43,61 A11,11 0 0,1 54,50 A11,11 0 0,1 65,61 V75 A11,11 0 0,1 54,86 A11,11 0 0,1 43,75 Z" />
+
+    <path
+        android:fillColor="#0B1224"
+        android:pathData="M54,66 m-8,0 a8,8 0 1,0 16,0 a8,8 0 1,0 -16,0" />
+
+    <path
+        android:fillColor="#F4F8FC"
+        android:pathData="M54,66 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
 </vector>

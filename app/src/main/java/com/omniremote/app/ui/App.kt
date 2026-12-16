@@ -15,10 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -74,6 +78,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -100,14 +105,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF6FD3FF),
-    onPrimary = Color(0xFF00202E),
+    primary = Color(0xFF2BA7F0),
+    onPrimary = Color(0xFF002233),
     primaryContainer = Color(0xFF0E3A4E),
     onPrimaryContainer = Color(0xFFBDE9FF),
-    secondary = Color(0xFF9CD67D),
-    background = Color(0xFF0B0F14),
+    secondary = Color(0xFFFFB74D),
+    onSecondary = Color(0xFF3A1F00),
+    tertiary = Color(0xFFFF5A36),
+    background = Color(0xFF0B1224),
     onBackground = Color(0xFFE6EDF3),
-    surface = Color(0xFF121820),
+    surface = Color(0xFF121B2E),
     onSurface = Color(0xFFE6EDF3),
     surfaceVariant = Color(0xFF1B2430),
     onSurfaceVariant = Color(0xFFA9B7C6),
@@ -613,12 +620,50 @@ private fun RemoteScreen(
     val tvForPunch = if (target == Target.STB) otherDevice else null
     var punchThrough by remember(device.id) { mutableStateOf(tvForPunch != null) }
 
+    /** Sends a key, routing VOL/MUTE to the TV when punch-through is on. */
+    val sendKey: (IrKey, Boolean, Boolean) -> Unit = { key, repeat, announce ->
+        val canonical = canonicalKey(key.label)
+        val tvKey = if (punchThrough && tvForPunch != null && canonical in VOLUME_KEYS) {
+            tvForPunch.keys.firstOrNull { canonicalKey(it.label) == canonical }
+        } else {
+            null
+        }
+        val actual = tvKey ?: key
+        val ok = if (repeat) {
+            transmitter.sendRepeat(
+                actual.protocol, actual.address, actual.command, actual.subdevice,
+                actual.rawFrequency, actual.rawPattern,
+            )
+        } else {
+            transmitter.send(
+                actual.protocol, actual.address, actual.command, actual.subdevice,
+                actual.rawFrequency, actual.rawPattern,
+            )
+        }
+        if (announce) {
+            val via = if (tvKey != null) " (TV)" else ""
+            onMessage(if (ok) "${key.label} sent$via" else "No IR emitter")
+        }
+    }
+
+    val sections = remember(device, target) { sectionsFor(device, target) }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(device.name, maxLines = 1) },
+                title = {
+                    Column {
+                        Text(target.title, maxLines = 1)
+                        Text(
+                            "${target.model} · ${device.name}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -664,49 +709,175 @@ private fun RemoteScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(device.keys.size) { index ->
-                    val key = device.keys[index]
-                    val isDead = RemoteStore.keyId(key) in dead
-                    RemoteKey(
-                        label = key.label,
-                        dimmed = isDead,
-                        onSend = { repeat, announce ->
-                            val canonical = canonicalKey(key.label)
-                            val tvKey = if (punchThrough && tvForPunch != null && canonical in VOLUME_KEYS) {
-                                tvForPunch.keys.firstOrNull { canonicalKey(it.label) == canonical }
-                            } else {
-                                null
+                sections.forEach { section ->
+                    item(key = "h-${section.title}", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionHeader(section.title)
+                    }
+                    if (section.title == NAVIGATION) {
+                        val dpad = dpadKeys(section.keys)
+                        if (dpad.any { it != null }) {
+                            item(key = "dpad", span = { GridItemSpan(maxLineSpan) }) {
+                                DPadCluster(dpad) { key, repeat -> sendKey(key, repeat, false) }
                             }
-                            val actual = tvKey ?: key
-                            val ok = if (repeat) {
-                                transmitter.sendRepeat(
-                                    actual.protocol, actual.address, actual.command, actual.subdevice,
-                                    actual.rawFrequency, actual.rawPattern,
-                                )
-                            } else {
-                                transmitter.send(
-                                    actual.protocol, actual.address, actual.command, actual.subdevice,
-                                    actual.rawFrequency, actual.rawPattern,
-                                )
-                            }
-                            if (announce) {
-                                val via = if (tvKey != null) " (TV)" else ""
-                                onMessage(if (ok) "${key.label} sent$via" else "No IR emitter")
-                            }
-                        },
-                    )
+                        }
+                        items(section.keys.filter { candidate ->
+                            dpad.none { it?.let { k -> RemoteStore.keyId(k) } == RemoteStore.keyId(candidate) }
+                        }) { key ->
+                            RemoteKey(
+                                label = key.label,
+                                dimmed = RemoteStore.keyId(key) in dead,
+                                onSend = { repeat, announce -> sendKey(key, repeat, announce) },
+                            )
+                        }
+                    } else {
+                        items(section.keys) { key ->
+                            RemoteKey(
+                                label = key.label,
+                                dimmed = RemoteStore.keyId(key) in dead,
+                                onSend = { repeat, announce -> sendKey(key, repeat, announce) },
+                            )
+                        }
+                    }
                 }
             }
             Text(
-                "Hold a button to repeat it · dimmed keys were marked dead in Verify. Tap the ✓ icon to verify buttons.",
+                "Hold a button to repeat it · dimmed keys were marked dead in Verify.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            )
+        }
+    }
+}
+
+private const val NAVIGATION = "Navigation"
+private const val VOLUME = "Volume & channel"
+private const val NUMBERS = "Numbers"
+private const val MEDIA = "Media"
+private const val POWER = "Power"
+private const val OTHER = "Other keys"
+
+private data class KeySection(val title: String, val keys: List<IrKey>)
+
+/** Buckets a pack's keys into remote-shaped sections, in an order that fits the device. */
+private fun sectionsFor(device: IrDevice, target: Target): List<KeySection> {
+    val grouped = device.keys.groupBy { keyGroup(canonicalKey(it.label)) }
+    val order = if (target == Target.TV) {
+        listOf(POWER, NAVIGATION, VOLUME, NUMBERS, MEDIA, OTHER)
+    } else {
+        listOf(POWER, NAVIGATION, NUMBERS, VOLUME, MEDIA, OTHER)
+    }
+    return order.mapNotNull { title -> grouped[title]?.let { KeySection(title, it) } }
+}
+
+private fun keyGroup(canonical: String): String = when {
+    canonical == "POWER" -> POWER
+    canonical in setOf(
+        "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "HOME", "MENU", "SETTINGS", "INFO",
+        "GUIDE", "EXIT",
+    ) -> NAVIGATION
+    canonical in setOf("VOL+", "VOL-", "MUTE", "CH+", "CH-") -> VOLUME
+    canonical.length == 1 && canonical[0] in '0'..'9' -> NUMBERS
+    canonical in setOf(
+        "PLAY", "PAUSE", "PLAYPAUSE", "STOP", "PREV", "NEXT", "REWIND", "FORWARD", "RECORD",
+    ) -> MEDIA
+    else -> OTHER
+}
+
+/** Picks UP / DOWN / LEFT / RIGHT / OK out of a section, in that order. */
+private fun dpadKeys(keys: List<IrKey>): List<IrKey?> {
+    fun pick(vararg names: String): IrKey? =
+        keys.firstOrNull { canonicalKey(it.label) in names }
+    return listOf(
+        pick("UP"),
+        pick("LEFT"),
+        pick("OK"),
+        pick("RIGHT"),
+        pick("DOWN"),
+    )
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        title.uppercase(),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
+    )
+}
+
+/** Round D-pad cluster: up over left/OK/right over down. */
+@Composable
+private fun DPadCluster(keys: List<IrKey?>, onSend: (IrKey, Boolean) -> Unit) {
+    val up = keys.getOrNull(0)
+    val left = keys.getOrNull(1)
+    val ok = keys.getOrNull(2)
+    val right = keys.getOrNull(3)
+    val down = keys.getOrNull(4)
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        up?.let { RoundKey("▲", onSend = { r -> onSend(it, r) }) }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            left?.let { RoundKey("◀", onSend = { r -> onSend(it, r) }) }
+            ok?.let { RoundKey("OK", size = 66.dp, emphasized = true, onSend = { r -> onSend(it, r) }) }
+            right?.let { RoundKey("▶", onSend = { r -> onSend(it, r) }) }
+        }
+        down?.let { RoundKey("▼", onSend = { r -> onSend(it, r) }) }
+    }
+}
+
+@Composable
+private fun RoundKey(
+    label: String,
+    size: Dp = 56.dp,
+    emphasized: Boolean = false,
+    onSend: (repeat: Boolean) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    Surface(
+        modifier = Modifier
+            .size(size)
+            .pointerInput(label) {
+                detectTapGestures(
+                    onPress = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val job = scope.launch {
+                            onSend(false)
+                            delay(450)
+                            var repeats = 0
+                            while (isActive && repeats < 60) {
+                                onSend(true)
+                                repeats++
+                                delay(110)
+                            }
+                        }
+                        tryAwaitRelease()
+                        job.cancel()
+                    },
+                )
+            },
+        shape = CircleShape,
+        color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (emphasized) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Text(
+                label,
+                fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Medium,
+                fontSize = if (emphasized) 18.sp else 16.sp,
             )
         }
     }

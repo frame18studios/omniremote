@@ -18,10 +18,7 @@ enum class Target(
         candidateNames = listOf(
             "Konka KK-Y199",
             "Konka KK-Y250A",
-            "SOYO TV Konka2",
-            "Android TV MXQ",
             "BPL TV-Code1",
-            "VIDEOCON TV",
         ),
     ),
     STB(
@@ -29,7 +26,7 @@ enum class Target(
         title = "Cable TV",
         model = "Videocon d2h",
         category = "Set-top box",
-        candidateNames = listOf("VIDEOCON SAT", "VIDEOCON TV"),
+        candidateNames = listOf("VIDEOCON SAT"),
     );
 
     companion object {
