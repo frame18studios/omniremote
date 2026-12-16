@@ -3,9 +3,10 @@
 [![Release](https://img.shields.io/github/v/release/frame18studios/omniremote)](https://github.com/frame18studios/omniremote/releases/latest)
 [![Build](https://github.com/frame18studios/omniremote/actions/workflows/build.yml/badge.svg)](https://github.com/frame18studios/omniremote/actions/workflows/build.yml)
 
-An open-source Android remote control app. No ads, no accounts, no cloud — it fires your
-phone's built-in IR blaster directly through Android's `ConsumerIrManager`, and it updates
-itself straight from this repository's GitHub Releases.
+An open-source **IR + Wi-Fi** remote for Android. No ads, no accounts, no cloud — it fires
+your phone's built-in IR blaster directly through Android's `ConsumerIrManager`, updates
+itself straight from this repository's GitHub Releases, and is built to grow into Wi-Fi
+control for the same devices.
 
 Built first to control a **BPL 55U-A4310 Android TV (Konka board)** and a
 **Videocon d2h set-top box**, and designed to grow into a full IR + Wi-Fi remote.
