@@ -43,6 +43,10 @@ wireless arcs on a navy tile (adaptive, legacy and Android 13 themed-icon layers
   through a second phone's camera (IR shows as a purple/white flicker).
 - **Verify buttons** — walk every key of a pack, send it, mark it *Works* or *Dead*. Dead
   keys are dimmed on the remote grid, and the map is persisted per pack.
+- **Get more buttons** — a searchable index of 478 TV and set-top-box remotes from
+  [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) is bundled in the app. Search a brand
+  or model, and the remote file is downloaded on demand, cached on the phone and opened as a
+  full remote.
 - **Paste / share codes** — import Flipper `.ir`, Pronto Hex, LIRC `raw_codes` or plain raw
   microsecond lists, test them, save them to *My Discovered Buttons*, and export/share `.ir`
   files.

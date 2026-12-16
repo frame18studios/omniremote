@@ -57,6 +57,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,10 +106,13 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.omniremote.app.BuildConfig
 import com.omniremote.app.data.CodeImport
+import com.omniremote.app.data.Irdb
+import com.omniremote.app.data.IrdbEntry
 import com.omniremote.app.data.Library
 import com.omniremote.app.data.RemoteStore
 import com.omniremote.app.data.Target
 import com.omniremote.app.data.candidatesFor
+import com.omniremote.app.ir.FlipperIrParser
 import com.omniremote.app.ir.IrProtocol
 import com.omniremote.app.ir.IrTransmitter
 import com.omniremote.app.model.IrDevice
@@ -151,6 +155,7 @@ sealed interface Screen {
     data object ImportExport : Screen
     data object Tools : Screen
     data object Packs : Screen
+    data object Irdb : Screen
     data object Settings : Screen
 }
 
@@ -160,7 +165,8 @@ fun App() {
     val transmitter = remember { IrTransmitter(context) }
     val store = remember { RemoteStore(context) }
     val updateStore = remember { UpdateStore(context) }
-    val library = remember { Library.load(context) }
+    val irdb = remember { Irdb(context) }
+    var library by remember { mutableStateOf(Library.load(context)) }
     val scope = rememberCoroutineScope()
 
     var discovered by remember { mutableStateOf(store.loadDiscovered()) }
@@ -245,7 +251,17 @@ fun App() {
                 onEmitterCheck = { screen = Screen.EmitterCheck },
                 onImportExport = { screen = Screen.ImportExport },
                 onPacks = { screen = Screen.Packs },
+                onIrdb = { screen = Screen.Irdb },
                 onBack = { screen = Screen.Home },
+            )
+            is Screen.Irdb -> IrdbScreen(
+                irdb = irdb,
+                onPicked = { device ->
+                    library = Library.load(context)
+                    screen = Screen.Remote(device)
+                },
+                onMessage = { message = it },
+                onBack = { screen = Screen.Tools },
             )
             is Screen.Packs -> PacksScreen(
                 devices = devices,
@@ -514,6 +530,7 @@ private fun ToolsScreen(
     onEmitterCheck: () -> Unit,
     onImportExport: () -> Unit,
     onPacks: () -> Unit,
+    onIrdb: () -> Unit,
     onBack: () -> Unit,
 ) {
     Scaffold(
@@ -566,6 +583,11 @@ private fun ToolsScreen(
                 title = "Add or share codes",
                 subtitle = "Paste a code from the internet, or send your buttons to someone",
                 onClick = onImportExport,
+            )
+            ToolRow(
+                title = "Get more buttons",
+                subtitle = "Search the online IR database for your TV or box",
+                onClick = onIrdb,
             )
             ToolRow(
                 title = "All code packs",
@@ -634,6 +656,140 @@ private fun PacksScreen(
                 val d = devices[i]
                 val inUse = d.id == tvDevice?.id || d.id == stbDevice?.id
                 DeviceCard(d, active = inUse) { onOpen(d) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IrdbScreen(
+    irdb: Irdb,
+    onPicked: (IrDevice) -> Unit,
+    onMessage: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+
+    val results = remember(query, category) { irdb.search(query, category) }
+
+    fun download(entry: IrdbEntry) {
+        if (busy != null) return
+        busy = entry.id
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { irdb.fetch(entry) }
+            if (text == null) {
+                busy = null
+                onMessage("Download failed. Check your internet connection.")
+                return@launch
+            }
+            val keys = FlipperIrParser.parse(text)
+            if (keys.isEmpty()) {
+                busy = null
+                onMessage("That file has no usable buttons.")
+                return@launch
+            }
+            Library.saveDownloaded(context, entry.id, text)
+            busy = null
+            onPicked(
+                IrDevice(
+                    id = entry.id,
+                    name = entry.title,
+                    category = if (entry.category == "TV") "TV" else "Set-top box",
+                    keys = keys,
+                ),
+            )
+        }
+    }
+
+    Scaffold(
+        snackbarHost = {},
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Get more buttons") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp),
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Search brand or model") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AssistChip(onClick = { category = null }, label = { Text("All") })
+                irdb.categories().forEach { c ->
+                    AssistChip(
+                        onClick = { category = if (category == c) null else c },
+                        label = { Text(c) },
+                    )
+                }
+            }
+            Text(
+                "${results.size} remotes · codes from Flipper-IRDB (open source)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 10.dp),
+            ) {
+                items(results.size) { i ->
+                    val e = results[i]
+                    Card(
+                        modifier = Modifier.fillMaxWidth().clickable { download(e) },
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(e.title, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    e.category,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (busy == e.id) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
