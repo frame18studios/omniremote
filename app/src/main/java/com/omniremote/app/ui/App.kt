@@ -721,15 +721,27 @@ private fun RemoteScreen(
     val back = keyOf("BACK")
     val home = keyOf("HOME")
     val menu = keyOf("MENU")
+    val input = keyOf("INPUT")
+    val info = keyOf("INFO")
+    val settings = keyOf("SETTINGS")
+    val guide = keyOf("GUIDE")
+    val last = keyOf("LAST")
+    // The keys an Android TV remote is expected to have, whichever the pack provides.
+    val navExtras = listOfNotNull(back, home, menu, input, info, settings, guide, last)
+        .map { it to displayLabel(it.label) }
     val numbers = (0..9).mapNotNull { n -> byCanon[n.toString()] }.map { it to it.label }
     val media = listOfNotNull(
         keyOf("PREV"),
+        keyOf("REWIND"),
         keyOf("PLAYPAUSE", "PLAY", "PAUSE"),
+        keyOf("STOP"),
+        keyOf("FORWARD"),
         keyOf("NEXT"),
     ).map { it to displayLabel(it.label) }
     val usedIds = buildSet {
-        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute, back, home, menu)
+        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute)
             .forEach { add(RemoteStore.keyId(it)) }
+        navExtras.forEach { add(RemoteStore.keyId(it.first)) }
         numbers.forEach { add(RemoteStore.keyId(it.first)) }
         media.forEach { add(RemoteStore.keyId(it.first)) }
     }
@@ -845,22 +857,8 @@ private fun RemoteScreen(
                     RemoteKey("Mute", height = 48.dp, onSend = { r, a -> sendKey(k, r, a) })
                 }
 
-                val navExtras = listOfNotNull(back, home, menu)
                 if (navExtras.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        navExtras.forEach { k ->
-                            Box(Modifier.weight(1f)) {
-                                RemoteKey(
-                                    displayLabel(k.label),
-                                    height = 46.dp,
-                                    onSend = { r, a -> sendKey(k, r, a) },
-                                )
-                            }
-                        }
-                    }
+                    KeyGrid(navExtras, dead) { k, r, a -> sendKey(k, r, a) }
                 }
 
                 if (numbers.isNotEmpty()) {
@@ -935,9 +933,17 @@ private fun displayLabel(label: String): String = when (canonicalKey(label)) {
     "RIGHT" -> "Right"
     "OK" -> "OK"
     "INPUT" -> "Input"
+    "INFO" -> "Info"
+    "SETTINGS" -> "Settings"
+    "GUIDE" -> "Guide"
+    "LAST" -> "Last"
+    "EXIT" -> "Exit"
     "PLAYPAUSE", "PLAY", "PAUSE" -> "Play"
+    "STOP" -> "Stop"
     "PREV" -> "Prev"
     "NEXT" -> "Next"
+    "REWIND" -> "Rew"
+    "FORWARD" -> "Fwd"
     else -> label
 }
 
@@ -1028,9 +1034,15 @@ private fun canonicalKey(label: String): String {
         "CHUP", "CH+" -> "CH+"
         "CHDOWN", "CHDN", "CH-" -> "CH-"
         "PWR", "ONOFF", "STANDBY" -> "POWER"
-        "ENTER", "SELECT" -> "OK"
-        "RETURN" -> "BACK"
-        "SOURCE" -> "INPUT"
+        "ENTER", "SELECT", "DPADCENTER", "DPADOK" -> "OK"
+        "RETURN", "EXIT" -> "BACK"
+        "SOURCE", "INPUT", "TVAV", "AV" -> "INPUT"
+        "DISPLAY", "OSD" -> "INFO"
+        "RECALL", "LASTCH", "CHRECALL", "PRECH" -> "LAST"
+        "SETUP" -> "SETTINGS"
+        "EPG" -> "GUIDE"
+        "REW", "REWIND" -> "REWIND"
+        "FF", "FFWD", "FASTFORWARD" -> "FORWARD"
         else -> mapped
     }
 }
