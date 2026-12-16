@@ -79,6 +79,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -128,6 +129,8 @@ sealed interface Screen {
     data class Verify(val device: IrDevice) : Screen
     data object EmitterCheck : Screen
     data object ImportExport : Screen
+    data object Tools : Screen
+    data object Packs : Screen
     data object Settings : Screen
 }
 
@@ -205,20 +208,31 @@ fun App() {
 
         when (val s = screen) {
             is Screen.Home -> HomeScreen(
-                devices = devices,
                 hasEmitter = transmitter.hasEmitter,
-                checking = checking,
                 tvDevice = tvDevice,
                 stbDevice = stbDevice,
                 snackbarHostState = snackbarHostState,
                 onOpenTarget = { openTarget(it) },
                 onFindTarget = { screen = Screen.Wizard(it) },
-                onOpen = { screen = Screen.Remote(it) },
+                onTools = { screen = Screen.Tools },
+                onCheckUpdates = { checkForUpdates(showResult = true) },
+                onSettings = { screen = Screen.Settings },
+            )
+            is Screen.Tools -> ToolsScreen(
+                hasEmitter = transmitter.hasEmitter,
+                onFindTarget = { screen = Screen.Wizard(it) },
                 onFuzzer = { screen = Screen.Fuzzer },
                 onEmitterCheck = { screen = Screen.EmitterCheck },
                 onImportExport = { screen = Screen.ImportExport },
-                onCheckUpdates = { checkForUpdates(showResult = true) },
-                onSettings = { screen = Screen.Settings },
+                onPacks = { screen = Screen.Packs },
+                onBack = { screen = Screen.Home },
+            )
+            is Screen.Packs -> PacksScreen(
+                devices = devices,
+                tvDevice = tvDevice,
+                stbDevice = stbDevice,
+                onOpen = { screen = Screen.Remote(it) },
+                onBack = { screen = Screen.Tools },
             )
             is Screen.Remote -> {
                 val target = Target.forDevice(s.device)
@@ -331,18 +345,13 @@ fun App() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
-    devices: List<IrDevice>,
     hasEmitter: Boolean,
-    checking: Boolean,
     tvDevice: IrDevice?,
     stbDevice: IrDevice?,
     snackbarHostState: SnackbarHostState,
     onOpenTarget: (Target) -> Unit,
     onFindTarget: (Target) -> Unit,
-    onOpen: (IrDevice) -> Unit,
-    onFuzzer: () -> Unit,
-    onEmitterCheck: () -> Unit,
-    onImportExport: () -> Unit,
+    onTools: () -> Unit,
     onCheckUpdates: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -353,7 +362,7 @@ private fun HomeScreen(
             TopAppBar(
                 title = { Text("OmniRemote", fontWeight = FontWeight.Bold) },
                 actions = {
-                    IconButton(onClick = onCheckUpdates, enabled = !checking) {
+                    IconButton(onClick = onCheckUpdates) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Check for updates")
                     }
                     IconButton(onClick = onSettings) {
@@ -365,84 +374,64 @@ private fun HomeScreen(
                 ),
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onFuzzer,
-                icon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                text = { Text("Discover a code") },
-            )
-        },
     ) { padding ->
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 96.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item { StatusCard(hasEmitter, onClick = onEmitterCheck) }
-            item {
-                Text(
-                    "My remotes",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            item {
-                TargetCard(
-                    target = Target.TV,
-                    device = tvDevice,
-                    onOpen = { onOpenTarget(Target.TV) },
-                    onFind = { onFindTarget(Target.TV) },
-                )
-            }
-            item {
-                TargetCard(
-                    target = Target.STB,
-                    device = stbDevice,
-                    onOpen = { onOpenTarget(Target.STB) },
-                    onFind = { onFindTarget(Target.STB) },
-                )
-            }
-            item {
-                Row(
+            Text(
+                "Which remote do you need?",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            if (!hasEmitter) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3A1F1F)),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    QuickCard(
-                        title = "IR emitter check",
-                        subtitle = "Test with a second phone camera",
-                        onClick = onEmitterCheck,
-                        modifier = Modifier.weight(1f),
-                    )
-                    QuickCard(
-                        title = "Paste / share codes",
-                        subtitle = "Pronto, LIRC or .ir text",
-                        onClick = onImportExport,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFF8A8A))
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("This phone can't send infrared", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "OmniRemote needs a phone with an IR blaster.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
-            item {
-                Text(
-                    "Code packs",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+
+            RemoteCard(Target.TV, tvDevice, { onOpenTarget(Target.TV) }, { onFindTarget(Target.TV) })
+            RemoteCard(Target.STB, stbDevice, { onOpenTarget(Target.STB) }, { onFindTarget(Target.STB) })
+
+            Spacer(Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = onTools,
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+            ) {
+                Text("Setup & tools", fontWeight = FontWeight.SemiBold)
             }
-            items(devices.size) { i ->
-                val d = devices[i]
-                val inUse = d.id == tvDevice?.id || d.id == stbDevice?.id
-                DeviceCard(d, active = inUse) { onOpen(d) }
-            }
-            item { Spacer(Modifier.height(8.dp)) }
+            Text(
+                "Point the top edge of the phone at the device, just like the real remote.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
 
 @Composable
-private fun TargetCard(
+private fun RemoteCard(
     target: Target,
     device: IrDevice?,
     onOpen: () -> Unit,
@@ -452,107 +441,179 @@ private fun TargetCard(
     Card(
         modifier = Modifier.fillMaxWidth().clickable { if (ready) onOpen() else onFind() },
         colors = CardDefaults.cardColors(
-            containerColor = if (ready) Color(0xFF12301C) else MaterialTheme.colorScheme.primaryContainer,
+            containerColor = if (ready) MaterialTheme.colorScheme.surface
+            else MaterialTheme.colorScheme.primaryContainer,
         ),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
                         target.title,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (ready) Color(0xFF7EE2A8) else MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = if (ready) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Text(
                         target.model,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = if (ready) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        if (ready && device != null) "Ready · ${device.keys.size} buttons"
+                        else "Not set up yet · tap to find the right code",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (ready) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
                 Icon(
                     imageVector = if (ready) Icons.Filled.ChevronRight else Icons.Filled.Search,
                     contentDescription = null,
-                    tint = if (ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = if (ready) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
-            if (ready && device != null) {
-                Text(
-                    "Using ${device.name} · ${device.keys.size} buttons · tap to open",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (ready) {
                 TextButton(onClick = onFind, contentPadding = PaddingValues(0.dp)) {
-                    Text("Change / re-find pack")
+                    Text("Buttons not working? Find the code again")
                 }
-            } else {
-                Text(
-                    "No pack locked yet — tap to auto-test packs and lock the one that makes it react.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickCard(
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun ToolsScreen(
+    hasEmitter: Boolean,
+    onFindTarget: (Target) -> Unit,
+    onFuzzer: () -> Unit,
+    onEmitterCheck: () -> Unit,
+    onImportExport: () -> Unit,
+    onPacks: () -> Unit,
+    onBack: () -> Unit,
 ) {
+    Scaffold(
+        snackbarHost = {},
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Setup & tools") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ToolRow(
+                title = "Find my TV code",
+                subtitle = "The app tries codes until your TV reacts",
+                onClick = { onFindTarget(Target.TV) },
+            )
+            ToolRow(
+                title = "Find my cable-box code",
+                subtitle = "Same thing, for the Videocon d2h box",
+                onClick = { onFindTarget(Target.STB) },
+            )
+            ToolRow(
+                title = "Try codes one by one",
+                subtitle = "Advanced: sweep every code yourself and save the one that works",
+                onClick = onFuzzer,
+            )
+            ToolRow(
+                title = "Check the IR blaster",
+                subtitle = if (hasEmitter) "See the blaster through a second phone's camera"
+                else "This phone reports no IR blaster",
+                onClick = onEmitterCheck,
+            )
+            ToolRow(
+                title = "Add or share codes",
+                subtitle = "Paste a code from the internet, or send your buttons to someone",
+                onClick = onImportExport,
+            )
+            ToolRow(
+                title = "All code packs",
+                subtitle = "Browse every bundled set of buttons",
+                onClick = onPacks,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
     Card(
-        modifier = modifier.clickable { onClick() },
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.Filled.ChevronRight, contentDescription = null)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StatusCard(hasEmitter: Boolean, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (hasEmitter) Color(0xFF12301C) else Color(0xFF3A1F1F),
-        ),
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = if (hasEmitter) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                contentDescription = null,
-                tint = if (hasEmitter) Color(0xFF7EE2A8) else Color(0xFFFF8A8A),
+private fun PacksScreen(
+    devices: List<IrDevice>,
+    tvDevice: IrDevice?,
+    stbDevice: IrDevice?,
+    onOpen: (IrDevice) -> Unit,
+    onBack: () -> Unit,
+) {
+    Scaffold(
+        snackbarHost = {},
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Code packs") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
             )
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(
-                    if (hasEmitter) "IR blaster ready" else "No IR blaster detected",
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    if (hasEmitter) "Point the top edge at the device. Tap to verify with a second phone's camera."
-                    else "This phone cannot send infrared signals. Tap to check.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(vertical = 12.dp),
+        ) {
+            items(devices.size) { i ->
+                val d = devices[i]
+                val inUse = d.id == tvDevice?.id || d.id == stbDevice?.id
+                DeviceCard(d, active = inUse) { onOpen(d) }
             }
         }
     }
@@ -640,13 +701,42 @@ private fun RemoteScreen(
                 actual.rawFrequency, actual.rawPattern,
             )
         }
-        if (announce) {
-            val via = if (tvKey != null) " (TV)" else ""
-            onMessage(if (ok) "${key.label} sent$via" else "No IR emitter")
-        }
+        if (announce && !ok) onMessage("This phone can't send infrared")
     }
 
-    val sections = remember(device, target) { sectionsFor(device, target) }
+    val byCanon = remember(device) { device.keys.associateBy { canonicalKey(it.label) } }
+    fun keyOf(vararg names: String): IrKey? = names.firstNotNullOfOrNull { byCanon[it] }
+
+    val power = keyOf("POWER")
+    val up = keyOf("UP")
+    val down = keyOf("DOWN")
+    val left = keyOf("LEFT")
+    val right = keyOf("RIGHT")
+    val ok = keyOf("OK")
+    val volUp = keyOf("VOL+")
+    val volDown = keyOf("VOL-")
+    val chUp = keyOf("CH+")
+    val chDown = keyOf("CH-")
+    val mute = keyOf("MUTE")
+    val back = keyOf("BACK")
+    val home = keyOf("HOME")
+    val menu = keyOf("MENU")
+    val numbers = (0..9).mapNotNull { n -> byCanon[n.toString()] }.map { it to it.label }
+    val media = listOfNotNull(
+        keyOf("PREV"),
+        keyOf("PLAYPAUSE", "PLAY", "PAUSE"),
+        keyOf("NEXT"),
+    ).map { it to displayLabel(it.label) }
+    val usedIds = buildSet {
+        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute, back, home, menu)
+            .forEach { add(RemoteStore.keyId(it)) }
+        numbers.forEach { add(RemoteStore.keyId(it.first)) }
+        media.forEach { add(RemoteStore.keyId(it.first)) }
+    }
+    val others = device.keys
+        .filter { RemoteStore.keyId(it) !in usedIds }
+        .map { it to displayLabel(it.label) }
+    val hasDpad = listOf(up, down, left, right, ok).any { it != null }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -706,110 +796,149 @@ private fun RemoteScreen(
                     )
                 }
             }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                sections.forEach { section ->
-                    item(key = "h-${section.title}", span = { GridItemSpan(maxLineSpan) }) {
-                        SectionHeader(section.title)
+                power?.let { k ->
+                    RemoteKey(
+                        label = "Power",
+                        height = 54.dp,
+                        color = Color(0xFFB3261E),
+                        contentColor = Color.White,
+                        fontSize = 16.sp,
+                        onSend = { r, a -> sendKey(k, r, a) },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        volUp?.let { k ->
+                            RemoteKey("Vol +", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
+                        }
+                        volDown?.let { k ->
+                            RemoteKey("Vol −", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
+                        }
                     }
-                    if (section.title == NAVIGATION) {
-                        val dpad = dpadKeys(section.keys)
-                        if (dpad.any { it != null }) {
-                            item(key = "dpad", span = { GridItemSpan(maxLineSpan) }) {
-                                DPadCluster(dpad) { key, repeat -> sendKey(key, repeat, false) }
-                            }
+                    if (hasDpad) {
+                        DPadCluster(listOf(up, left, ok, right, down)) { k, r -> sendKey(k, r, false) }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        chUp?.let { k ->
+                            RemoteKey("Ch +", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
                         }
-                        items(section.keys.filter { candidate ->
-                            dpad.none { it?.let { k -> RemoteStore.keyId(k) } == RemoteStore.keyId(candidate) }
-                        }) { key ->
-                            RemoteKey(
-                                label = key.label,
-                                dimmed = RemoteStore.keyId(key) in dead,
-                                onSend = { repeat, announce -> sendKey(key, repeat, announce) },
-                            )
-                        }
-                    } else {
-                        items(section.keys) { key ->
-                            RemoteKey(
-                                label = key.label,
-                                dimmed = RemoteStore.keyId(key) in dead,
-                                onSend = { repeat, announce -> sendKey(key, repeat, announce) },
-                            )
+                        chDown?.let { k ->
+                            RemoteKey("Ch −", height = 64.dp, onSend = { r, a -> sendKey(k, r, a) })
                         }
                     }
                 }
+
+                mute?.let { k ->
+                    RemoteKey("Mute", height = 48.dp, onSend = { r, a -> sendKey(k, r, a) })
+                }
+
+                val navExtras = listOfNotNull(back, home, menu)
+                if (navExtras.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        navExtras.forEach { k ->
+                            Box(Modifier.weight(1f)) {
+                                RemoteKey(
+                                    displayLabel(k.label),
+                                    height = 46.dp,
+                                    onSend = { r, a -> sendKey(k, r, a) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (numbers.isNotEmpty()) {
+                    KeyGrid(numbers, dead) { k, r, a -> sendKey(k, r, a) }
+                }
+                if (media.isNotEmpty()) {
+                    KeyGrid(media, dead) { k, r, a -> sendKey(k, r, a) }
+                }
+                if (others.isNotEmpty()) {
+                    Text(
+                        "More buttons",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    KeyGrid(others, dead) { k, r, a -> sendKey(k, r, a) }
+                }
+
+                Text(
+                    "Hold a button to keep pressing it, like a real remote.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                )
             }
-            Text(
-                "Hold a button to repeat it · dimmed keys were marked dead in Verify.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp),
-            )
         }
     }
 }
 
-private const val NAVIGATION = "Navigation"
-private const val VOLUME = "Volume & channel"
-private const val NUMBERS = "Numbers"
-private const val MEDIA = "Media"
-private const val POWER = "Power"
-private const val OTHER = "Other keys"
-
-private data class KeySection(val title: String, val keys: List<IrKey>)
-
-/** Buckets a pack's keys into remote-shaped sections, in an order that fits the device. */
-private fun sectionsFor(device: IrDevice, target: Target): List<KeySection> {
-    val grouped = device.keys.groupBy { keyGroup(canonicalKey(it.label)) }
-    val order = if (target == Target.TV) {
-        listOf(POWER, NAVIGATION, VOLUME, NUMBERS, MEDIA, OTHER)
-    } else {
-        listOf(POWER, NAVIGATION, NUMBERS, VOLUME, MEDIA, OTHER)
-    }
-    return order.mapNotNull { title -> grouped[title]?.let { KeySection(title, it) } }
-}
-
-private fun keyGroup(canonical: String): String = when {
-    canonical == "POWER" -> POWER
-    canonical in setOf(
-        "UP", "DOWN", "LEFT", "RIGHT", "OK", "BACK", "HOME", "MENU", "SETTINGS", "INFO",
-        "GUIDE", "EXIT",
-    ) -> NAVIGATION
-    canonical in setOf("VOL+", "VOL-", "MUTE", "CH+", "CH-") -> VOLUME
-    canonical.length == 1 && canonical[0] in '0'..'9' -> NUMBERS
-    canonical in setOf(
-        "PLAY", "PAUSE", "PLAYPAUSE", "STOP", "PREV", "NEXT", "REWIND", "FORWARD", "RECORD",
-    ) -> MEDIA
-    else -> OTHER
-}
-
-/** Picks UP / DOWN / LEFT / RIGHT / OK out of a section, in that order. */
-private fun dpadKeys(keys: List<IrKey>): List<IrKey?> {
-    fun pick(vararg names: String): IrKey? =
-        keys.firstOrNull { canonicalKey(it.label) in names }
-    return listOf(
-        pick("UP"),
-        pick("LEFT"),
-        pick("OK"),
-        pick("RIGHT"),
-        pick("DOWN"),
-    )
-}
-
+/** Lays keys out three per row, like a keypad. */
 @Composable
-private fun SectionHeader(title: String) {
-    Text(
-        title.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 12.dp, bottom = 2.dp),
-    )
+private fun KeyGrid(
+    keys: List<Pair<IrKey, String>>,
+    dead: Set<String>,
+    send: (IrKey, Boolean, Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        keys.chunked(3).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { (k, label) ->
+                    Box(Modifier.weight(1f)) {
+                        RemoteKey(
+                            label = label,
+                            dimmed = RemoteStore.keyId(k) in dead,
+                            onSend = { r, a -> send(k, r, a) },
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** Plain-language name for a key label. */
+private fun displayLabel(label: String): String = when (canonicalKey(label)) {
+    "VOL+" -> "Vol +"
+    "VOL-" -> "Vol −"
+    "CH+" -> "Ch +"
+    "CH-" -> "Ch −"
+    "MUTE" -> "Mute"
+    "POWER" -> "Power"
+    "BACK" -> "Back"
+    "HOME" -> "Home"
+    "MENU" -> "Menu"
+    "UP" -> "Up"
+    "DOWN" -> "Down"
+    "LEFT" -> "Left"
+    "RIGHT" -> "Right"
+    "OK" -> "OK"
+    "INPUT" -> "Input"
+    "PLAYPAUSE", "PLAY", "PAUSE" -> "Play"
+    "PREV" -> "Prev"
+    "NEXT" -> "Next"
+    else -> label
 }
 
 /** Round D-pad cluster: up over left/OK/right over down. */
@@ -821,17 +950,17 @@ private fun DPadCluster(keys: List<IrKey?>, onSend: (IrKey, Boolean) -> Unit) {
     val right = keys.getOrNull(3)
     val down = keys.getOrNull(4)
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         up?.let { RoundKey("▲", onSend = { r -> onSend(it, r) }) }
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             left?.let { RoundKey("◀", onSend = { r -> onSend(it, r) }) }
-            ok?.let { RoundKey("OK", size = 66.dp, emphasized = true, onSend = { r -> onSend(it, r) }) }
+            ok?.let { RoundKey("OK", size = 60.dp, emphasized = true, onSend = { r -> onSend(it, r) }) }
             right?.let { RoundKey("▶", onSend = { r -> onSend(it, r) }) }
         }
         down?.let { RoundKey("▼", onSend = { r -> onSend(it, r) }) }
@@ -841,7 +970,7 @@ private fun DPadCluster(keys: List<IrKey?>, onSend: (IrKey, Boolean) -> Unit) {
 @Composable
 private fun RoundKey(
     label: String,
-    size: Dp = 56.dp,
+    size: Dp = 52.dp,
     emphasized: Boolean = false,
     onSend: (repeat: Boolean) -> Unit,
 ) {
@@ -914,6 +1043,10 @@ private fun canonicalKey(label: String): String {
 private fun RemoteKey(
     label: String,
     dimmed: Boolean = false,
+    height: Dp = 52.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    fontSize: TextUnit = 13.sp,
     onSend: (repeat: Boolean, announce: Boolean) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -921,7 +1054,7 @@ private fun RemoteKey(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(height)
             .alpha(if (dimmed) 0.55f else 1f)
             .pointerInput(label) {
                 detectTapGestures(
@@ -943,15 +1076,15 @@ private fun RemoteKey(
                 )
             },
         shape = MaterialTheme.shapes.medium,
-        color = if (dimmed) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
-        contentColor = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary,
+        color = if (dimmed) MaterialTheme.colorScheme.surfaceVariant else color,
+        contentColor = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else contentColor,
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
             Text(
                 label,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
-                fontSize = 13.sp,
+                fontSize = fontSize,
             )
         }
     }

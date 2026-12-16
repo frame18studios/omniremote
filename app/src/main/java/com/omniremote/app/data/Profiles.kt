@@ -12,7 +12,7 @@ enum class Target(
 ) {
     TV(
         key = "tv",
-        title = "Android TV",
+        title = "TV",
         model = "BPL 55U-A4310",
         category = "TV",
         candidateNames = listOf(
@@ -23,7 +23,7 @@ enum class Target(
     ),
     STB(
         key = "stb",
-        title = "Cable TV",
+        title = "Cable box",
         model = "Videocon d2h",
         category = "Set-top box",
         candidateNames = listOf("VIDEOCON SAT"),

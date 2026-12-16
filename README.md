@@ -1,5 +1,7 @@
 # OmniRemote
 
+<img src="docs/icon.svg" width="96" align="right" alt="OmniRemote icon" />
+
 [![Release](https://img.shields.io/github/v/release/frame18studios/omniremote)](https://github.com/frame18studios/omniremote/releases/latest)
 [![Build](https://github.com/frame18studios/omniremote/actions/workflows/build.yml/badge.svg)](https://github.com/frame18studios/omniremote/actions/workflows/build.yml)
 
