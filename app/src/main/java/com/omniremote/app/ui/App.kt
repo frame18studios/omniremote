@@ -109,6 +109,8 @@ import com.omniremote.app.data.CodeImport
 import com.omniremote.app.data.Irdb
 import com.omniremote.app.data.IrdbEntry
 import com.omniremote.app.data.Library
+import com.omniremote.app.data.Macro
+import com.omniremote.app.data.MacroStep
 import com.omniremote.app.data.RemoteStore
 import com.omniremote.app.data.Target
 import com.omniremote.app.data.candidatesFor
@@ -167,6 +169,7 @@ fun App() {
     val updateStore = remember { UpdateStore(context) }
     val irdb = remember { Irdb(context) }
     var library by remember { mutableStateOf(Library.load(context)) }
+    var macros by remember { mutableStateOf(store.loadMacros()) }
     val scope = rememberCoroutineScope()
 
     var discovered by remember { mutableStateOf(store.loadDiscovered()) }
@@ -232,14 +235,43 @@ fun App() {
             screen = if (d != null) Screen.Remote(d) else Screen.Wizard(target)
         }
 
+        fun runMacro(macro: Macro) {
+            scope.launch {
+                for (step in macro.steps) {
+                    val dev = library.firstOrNull { it.id == step.packId } ?: continue
+                    val key = dev.keys.firstOrNull { it.label == step.label } ?: continue
+                    transmitter.send(
+                        key.protocol, key.address, key.command, key.subdevice,
+                        key.rawFrequency, key.rawPattern,
+                    )
+                    delay(step.delayMs)
+                }
+            }
+        }
+
+        fun saveMacro(macro: Macro) {
+            val next = macros.filterNot { it.id == macro.id } + macro
+            macros = next
+            store.saveMacros(next)
+        }
+
+        fun deleteMacro(id: String) {
+            val next = macros.filterNot { it.id == id }
+            macros = next
+            store.saveMacros(next)
+        }
+
         when (val s = screen) {
             is Screen.Home -> HomeScreen(
                 hasEmitter = transmitter.hasEmitter,
                 tvDevice = tvDevice,
                 stbDevice = stbDevice,
+                macros = macros,
                 snackbarHostState = snackbarHostState,
                 onOpenTarget = { openTarget(it) },
                 onFindTarget = { screen = Screen.Wizard(it) },
+                onRunMacro = { runMacro(it) },
+                onDeleteMacro = { deleteMacro(it) },
                 onTools = { screen = Screen.Tools },
                 onCheckUpdates = { checkForUpdates(showResult = true) },
                 onSettings = { screen = Screen.Settings },
@@ -283,6 +315,7 @@ fun App() {
                     snackbarHostState = snackbarHostState,
                     onMessage = { message = it },
                     onVerify = { screen = Screen.Verify(s.device) },
+                    onSaveMacro = { saveMacro(it) },
                     onBack = { screen = Screen.Home },
                 )
             }
@@ -384,13 +417,17 @@ private fun HomeScreen(
     hasEmitter: Boolean,
     tvDevice: IrDevice?,
     stbDevice: IrDevice?,
+    macros: List<Macro>,
     snackbarHostState: SnackbarHostState,
     onOpenTarget: (Target) -> Unit,
     onFindTarget: (Target) -> Unit,
+    onRunMacro: (Macro) -> Unit,
+    onDeleteMacro: (String) -> Unit,
     onTools: () -> Unit,
     onCheckUpdates: () -> Unit,
     onSettings: () -> Unit,
 ) {
+    var showScenes by remember { mutableStateOf(false) }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -448,6 +485,34 @@ private fun HomeScreen(
             RemoteCard(Target.TV, tvDevice, { onOpenTarget(Target.TV) }, { onFindTarget(Target.TV) })
             RemoteCard(Target.STB, stbDevice, { onOpenTarget(Target.STB) }, { onFindTarget(Target.STB) })
 
+            if (macros.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Scenes",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showScenes = true }) { Text("Edit") }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    macros.forEach { m ->
+                        AssistChip(
+                            onClick = { onRunMacro(m) },
+                            label = { Text(m.name) },
+                        )
+                    }
+                }
+            }
+
             Spacer(Modifier.height(4.dp))
             OutlinedButton(
                 onClick = onTools,
@@ -463,6 +528,39 @@ private fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    if (showScenes) {
+        AlertDialog(
+            onDismissRequest = { showScenes = false },
+            title = { Text("Scenes") },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (macros.isEmpty()) {
+                        Text("No scenes yet. Record one from a remote: open it, tap the menu and choose Record a scene.")
+                    }
+                    macros.forEach { m ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(m.name, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${m.steps.size} button(s)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { onDeleteMacro(m.id) }) { Text("Delete") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showScenes = false }) { Text("Close") }
+            },
+        )
     }
 }
 
@@ -843,6 +941,7 @@ private fun RemoteScreen(
     snackbarHostState: SnackbarHostState,
     onMessage: (String) -> Unit,
     onVerify: () -> Unit,
+    onSaveMacro: (Macro) -> Unit,
     onBack: () -> Unit,
 ) {
     val dead = remember(device.id) { store.loadDeadKeys(device.id) }
@@ -859,6 +958,11 @@ private fun RemoteScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var showKeyboard by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var recording by remember { mutableStateOf(false) }
+    var recorded by remember { mutableStateOf(emptyList<MacroStep>()) }
+    var lastStepAt by remember { mutableStateOf(0L) }
+    var showSaveScene by remember { mutableStateOf(false) }
+    var sceneName by remember { mutableStateOf("") }
 
     /** Sends a key, routing VOL/MUTE to the TV when punch-through is on. */
     val sendKey: (IrKey, Boolean, Boolean) -> Unit = { key, repeat, announce ->
@@ -881,6 +985,12 @@ private fun RemoteScreen(
             )
         }
         if (announce && !ok) onMessage("This phone can't send infrared")
+        if (recording && ok) {
+            val now = System.currentTimeMillis()
+            val gap = if (lastStepAt == 0L) 600L else (now - lastStepAt).coerceIn(250L, 4000L)
+            recorded = recorded + MacroStep(device.id, key.label, gap)
+            lastStepAt = now
+        }
     }
 
     val byCanon = remember(device) { device.keys.associateBy { canonicalKey(it.label) } }
@@ -959,6 +1069,15 @@ private fun RemoteScreen(
                                 text = { Text("More buttons") },
                                 onClick = { menuOpen = false; showMore = true },
                             )
+                            DropdownMenuItem(
+                                text = { Text(if (recording) "Recording…" else "Record a scene") },
+                                onClick = {
+                                    menuOpen = false
+                                    recorded = emptyList()
+                                    lastStepAt = 0L
+                                    recording = true
+                                },
+                            )
                         }
                     }
                 },
@@ -989,6 +1108,34 @@ private fun RemoteScreen(
                             )
                         },
                     )
+                }
+            }
+            if (recording) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Recording ${recorded.size} step(s)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            if (recorded.isEmpty()) {
+                                recording = false
+                                onMessage("Tap a few buttons first")
+                            } else {
+                                sceneName = "Scene"
+                                showSaveScene = true
+                            }
+                        },
+                    ) { Text("Save") }
+                    TextButton(onClick = { recording = false; recorded = emptyList() }) {
+                        Text("Cancel")
+                    }
                 }
             }
             Column(
@@ -1149,6 +1296,34 @@ private fun RemoteScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showMore = false }) { Text("Close") }
+            },
+        )
+    }
+
+    if (showSaveScene) {
+        AlertDialog(
+            onDismissRequest = { showSaveScene = false },
+            title = { Text("Name this scene") },
+            text = {
+                OutlinedTextField(
+                    value = sceneName,
+                    onValueChange = { sceneName = it },
+                    label = { Text("Scene name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val name = sceneName.trim().ifBlank { "Scene" }
+                    onSaveMacro(Macro(System.currentTimeMillis().toString(), name, recorded))
+                    showSaveScene = false
+                    recording = false
+                    recorded = emptyList()
+                    onMessage("Saved scene \"$name\"")
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveScene = false }) { Text("Cancel") }
             },
         )
     }

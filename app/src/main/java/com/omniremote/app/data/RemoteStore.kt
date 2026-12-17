@@ -72,6 +72,13 @@ class RemoteStore(context: Context) {
         prefs.edit().putString(KEY_DEAD_PREFIX + deviceId, arr.toString()).apply()
     }
 
+    /** Recorded scenes (macros). */
+    fun loadMacros(): List<Macro> = decodeMacros(prefs.getString(KEY_MACROS, null))
+
+    fun saveMacros(macros: List<Macro>) {
+        prefs.edit().putString(KEY_MACROS, encodeMacros(macros)).apply()
+    }
+
     private fun toJson(k: IrKey): JSONObject = JSONObject().apply {
         put("label", k.label)
         put("protocol", k.protocol.name)
@@ -105,6 +112,7 @@ class RemoteStore(context: Context) {
         private const val KEY_FUZZER_CMD = "fuzzer_command"
         private const val KEY_FUZZER_PRESET = "fuzzer_preset"
         private const val KEY_DEAD_PREFIX = "dead_keys_"
+        private const val KEY_MACROS = "macros"
 
         /** Stable identity for a key inside a pack, used by the verified/dead map. */
         fun keyId(k: IrKey): String =
