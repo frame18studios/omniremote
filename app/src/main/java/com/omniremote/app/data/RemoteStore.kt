@@ -72,6 +72,20 @@ class RemoteStore(context: Context) {
         prefs.edit().putString(KEY_DEAD_PREFIX + deviceId, arr.toString()).apply()
     }
 
+    /** MAC address of the TV, used for Wake-on-LAN. */
+    var tvMac: String
+        get() = prefs.getString(KEY_TV_MAC, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_TV_MAC, value).apply()
+        }
+
+    /** IP address of the TV for the Wi-Fi remote. */
+    var tvHost: String
+        get() = prefs.getString(KEY_TV_HOST, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_TV_HOST, value).apply()
+        }
+
     /** Recorded scenes (macros). */
     fun loadMacros(): List<Macro> = decodeMacros(prefs.getString(KEY_MACROS, null))
 
@@ -113,6 +127,8 @@ class RemoteStore(context: Context) {
         private const val KEY_FUZZER_PRESET = "fuzzer_preset"
         private const val KEY_DEAD_PREFIX = "dead_keys_"
         private const val KEY_MACROS = "macros"
+        private const val KEY_TV_MAC = "tv_mac"
+        private const val KEY_TV_HOST = "tv_host"
 
         /** Stable identity for a key inside a pack, used by the verified/dead map. */
         fun keyId(k: IrKey): String =

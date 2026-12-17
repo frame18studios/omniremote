@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OmniRemote</string>
+    <string name="widget_name">OmniRemote quick power</string>
+    <string name="tile_name">TV power</string>
+    <string name="widget_tv_power">TV\nPower</string>
+    <string name="widget_stb_power">d2h\nPower</string>
+</resources>

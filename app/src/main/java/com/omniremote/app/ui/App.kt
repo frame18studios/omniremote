@@ -113,6 +113,7 @@ import com.omniremote.app.data.Macro
 import com.omniremote.app.data.MacroStep
 import com.omniremote.app.data.RemoteStore
 import com.omniremote.app.data.Target
+import com.omniremote.app.data.WakeOnLan
 import com.omniremote.app.data.candidatesFor
 import com.omniremote.app.ir.FlipperIrParser
 import com.omniremote.app.ir.IrProtocol
@@ -123,6 +124,9 @@ import com.omniremote.app.update.AppUpdater
 import com.omniremote.app.update.UpdateChecker
 import com.omniremote.app.update.UpdateInfo
 import com.omniremote.app.update.UpdateStore
+import com.omniremote.app.wifi.AtvKeys
+import com.omniremote.app.wifi.AtvRemoteClient
+import com.omniremote.app.wifi.PairingSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -170,6 +174,7 @@ fun App() {
     val irdb = remember { Irdb(context) }
     var library by remember { mutableStateOf(Library.load(context)) }
     var macros by remember { mutableStateOf(store.loadMacros()) }
+    var atvClient by remember { mutableStateOf<AtvRemoteClient?>(null) }
     val scope = rememberCoroutineScope()
 
     var discovered by remember { mutableStateOf(store.loadDiscovered()) }
@@ -316,6 +321,8 @@ fun App() {
                     onMessage = { message = it },
                     onVerify = { screen = Screen.Verify(s.device) },
                     onSaveMacro = { saveMacro(it) },
+                    atv = atvClient,
+                    onAtv = { atvClient = it },
                     onBack = { screen = Screen.Home },
                 )
             }
@@ -942,8 +949,12 @@ private fun RemoteScreen(
     onMessage: (String) -> Unit,
     onVerify: () -> Unit,
     onSaveMacro: (Macro) -> Unit,
+    atv: AtvRemoteClient?,
+    onAtv: (AtvRemoteClient?) -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val dead = remember(device.id) { store.loadDeadKeys(device.id) }
     val view = LocalView.current
     // Keep the screen on while the remote is open so it does not lock mid-channel-change.
@@ -963,6 +974,13 @@ private fun RemoteScreen(
     var lastStepAt by remember { mutableStateOf(0L) }
     var showSaveScene by remember { mutableStateOf(false) }
     var sceneName by remember { mutableStateOf("") }
+    var showWake by remember { mutableStateOf(false) }
+    var macText by remember { mutableStateOf("") }
+    var showConnect by remember { mutableStateOf(false) }
+    var hostText by remember { mutableStateOf("") }
+    var pinText by remember { mutableStateOf("") }
+    var pairSession by remember { mutableStateOf<PairingSession?>(null) }
+    var connectBusy by remember { mutableStateOf(false) }
 
     /** Sends a key, routing VOL/MUTE to the TV when punch-through is on. */
     val sendKey: (IrKey, Boolean, Boolean) -> Unit = { key, repeat, announce ->
@@ -973,7 +991,10 @@ private fun RemoteScreen(
             null
         }
         val actual = tvKey ?: key
-        val ok = if (repeat) {
+        val wifiCode = if (atv?.ready == true) AtvKeys.codeFor(canonical) else null
+        val ok = if (wifiCode != null) {
+            atv?.sendKey(wifiCode) == true
+        } else if (repeat) {
             transmitter.sendRepeat(
                 actual.protocol, actual.address, actual.command, actual.subdevice,
                 actual.rawFrequency, actual.rawPattern,
@@ -1044,6 +1065,10 @@ private fun RemoteScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(target.title, fontWeight = FontWeight.Bold, maxLines = 1)
+                            if (atv?.ready == true) {
+                                Spacer(Modifier.width(6.dp))
+                                Text("Wi-Fi", fontSize = 10.sp, color = Color(0xFF7EE2A8))
+                            }
                             Icon(Icons.Filled.ArrowDropDown, contentDescription = "Remote options")
                         }
                         DropdownMenu(
@@ -1078,6 +1103,29 @@ private fun RemoteScreen(
                                     recording = true
                                 },
                             )
+                            if (target == Target.TV) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (atv?.ready == true) "Wi-Fi remote connected"
+                                            else "Connect to TV over Wi-Fi",
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        hostText = store.tvHost
+                                        showConnect = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Wake TV over Wi-Fi") },
+                                    onClick = {
+                                        menuOpen = false
+                                        macText = store.tvMac
+                                        showWake = true
+                                    },
+                                )
+                            }
                         }
                     }
                 },
@@ -1324,6 +1372,157 @@ private fun RemoteScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showSaveScene = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showWake) {
+        AlertDialog(
+            onDismissRequest = { showWake = false },
+            title = { Text("Wake TV") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Sends a Wake-on-LAN packet over Wi-Fi. Enter the TV's MAC address " +
+                            "(shown in the TV's network settings). The TV must be on the same network.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedTextField(
+                        value = macText,
+                        onValueChange = { macText = it },
+                        label = { Text("MAC address") },
+                        placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val mac = macText.trim()
+                    store.tvMac = mac
+                    showWake = false
+                    onMessage(
+                        if (WakeOnLan.send(mac)) "Wake packet sent"
+                        else "Enter a valid MAC address",
+                    )
+                }) { Text("Wake") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWake = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showConnect) {
+        val connected = atv?.ready == true
+        AlertDialog(
+            onDismissRequest = { if (!connectBusy) showConnect = false },
+            title = { Text(if (connected) "Wi-Fi remote" else "Connect to TV") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        connected -> Text(
+                            "Keys are going to the TV over Wi-Fi (IP ${store.tvHost}). " +
+                                "IR is still used for anything Wi-Fi can't send.",
+                        )
+                        pairSession != null -> {
+                            Text("Enter the 6-digit code shown on the TV.")
+                            OutlinedTextField(
+                                value = pinText,
+                                onValueChange = { pinText = it },
+                                label = { Text("Code from TV") },
+                                singleLine = true,
+                            )
+                        }
+                        else -> {
+                            Text(
+                                "Type the TV's IP address (TV Settings → Network). " +
+                                    "The phone and TV must be on the same Wi-Fi.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            OutlinedTextField(
+                                value = hostText,
+                                onValueChange = { hostText = it },
+                                label = { Text("TV IP address") },
+                                placeholder = { Text("192.168.1.20") },
+                                singleLine = true,
+                            )
+                        }
+                    }
+                    if (connectBusy) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Working…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !connectBusy,
+                    onClick = {
+                        if (connected) {
+                            atv?.close()
+                            onAtv(null)
+                            showConnect = false
+                        } else if (pairSession == null) {
+                            val host = hostText.trim()
+                            if (host.isNotEmpty()) {
+                                connectBusy = true
+                                scope.launch {
+                                    val session = PairingSession(context, host)
+                                    val ok = withContext(Dispatchers.IO) { session.start() }
+                                    connectBusy = false
+                                    if (ok) {
+                                        store.tvHost = host
+                                        pairSession = session
+                                    } else {
+                                        session.close()
+                                        onMessage("Could not reach the TV. Check the IP address.")
+                                    }
+                                }
+                            }
+                        } else {
+                            val session = pairSession
+                            if (session != null) {
+                                connectBusy = true
+                                scope.launch {
+                                    val paired = withContext(Dispatchers.IO) { session.finish(pinText) }
+                                    if (!paired) {
+                                        connectBusy = false
+                                        onMessage("That code didn't match. Try again.")
+                                    } else {
+                                        val client = AtvRemoteClient(context, store.tvHost)
+                                        val opened = withContext(Dispatchers.IO) { client.connect() }
+                                        connectBusy = false
+                                        if (opened) {
+                                            onAtv(client)
+                                            pairSession = null
+                                            showConnect = false
+                                            onMessage("Wi-Fi remote connected. Accept the prompt on the TV if it asks.")
+                                        } else {
+                                            onMessage("Paired, but the TV did not open the remote. Is it on?")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        when {
+                            connected -> "Disconnect"
+                            pairSession != null -> "Connect"
+                            else -> "Pair"
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!connectBusy) showConnect = false }) { Text("Close") }
             },
         )
     }

@@ -47,6 +47,14 @@ wireless arcs on a navy tile (adaptive, legacy and Android 13 themed-icon layers
   [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) is bundled in the app. Search a brand
   or model, and the remote file is downloaded on demand, cached on the phone and opened as a
   full remote.
+- **Scenes** — record a sequence of presses from any remote (gaps included), name it, and
+  replay it with one tap from Home.
+- **Wi-Fi TV remote** — pair with the Android TV over your network: enter the TV's IP, type
+  the code it shows, and the ATV keys (Home, D-pad, media, numbers…) go over Wi-Fi instead of
+  IR. Falls back to IR whenever Wi-Fi isn't connected.
+- **Wake-on-LAN** — save the TV's MAC address and wake it from the TV remote menu.
+- **Home-screen widget + Quick Settings tile** — one-tap Power for the TV or the d2h box
+  without opening the app.
 - **Paste / share codes** — import Flipper `.ir`, Pronto Hex, LIRC `raw_codes` or plain raw
   microsecond lists, test them, save them to *My Discovered Buttons*, and export/share `.ir`
   files.
