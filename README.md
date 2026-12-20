@@ -193,6 +193,18 @@ app/src/test/               JVM unit tests
 - Desktop capture tool (Arduino / USB IR receiver) to harvest unknown remotes.
 - iOS is out of scope for IR: iPhones have no IR emitter.
 
+## Troubleshooting
+
+- **"The installed OmniRemote is signed with a different key"** — the copy on the phone is
+  a debug build or was signed with another keystore. Uninstall it once, install the official
+  APK, and later in-app updates will install normally.
+- **"App not installed" from the system installer** — usually the same cause, or installs
+  from unknown sources are blocked for OmniRemote in the phone's settings.
+- **"This phone can't send infrared"** — the phone has no IR emitter. Wi-Fi control still
+  works on Android TV.
+- **No update found right after a release** — GitHub's "latest release" endpoint can lag a
+  few minutes; the app checks again on the next launch.
+
 ## License
 
 MIT for the code (see `LICENSE`). Bundled IR data keeps its upstream licenses.

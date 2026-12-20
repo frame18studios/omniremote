@@ -16,10 +16,16 @@ class UpdateStore(context: Context) {
         get() = prefs.getString(KEY_REPO, null)?.takeIf { it.isNotBlank() } ?: BuildConfig.GITHUB_REPO
         set(value) = prefs.edit().putString(KEY_REPO, value.trim()).apply()
 
+    /** Last automatic update check, so relaunches do not hammer the unauthenticated API limit. */
+    var lastCheckAt: Long
+        get() = prefs.getLong(KEY_LAST_CHECK, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_CHECK, value).apply()
+
     fun isConfigured(): Boolean = owner.isNotBlank() && repo.isNotBlank()
 
     companion object {
         private const val KEY_OWNER = "github_owner"
         private const val KEY_REPO = "github_repo"
+        private const val KEY_LAST_CHECK = "last_check_at"
     }
 }

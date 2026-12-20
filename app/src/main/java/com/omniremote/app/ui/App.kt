@@ -40,12 +40,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Dvr
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Dvr
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -225,6 +225,8 @@ fun App() {
             return
         }
         if (checking) return
+        val startedAt = System.currentTimeMillis()
+        if (!showResult && startedAt - updateStore.lastCheckAt < 60 * 60 * 1000L) return
         checking = true
         val owner = updateStore.owner
         val repo = updateStore.repo
@@ -234,6 +236,7 @@ fun App() {
             }
             checking = false
             result.onSuccess { info ->
+                updateStore.lastCheckAt = startedAt
                 if (info != null && UpdateChecker.isNewer(info.version, BuildConfig.VERSION_NAME)) {
                     updateInfo = info
                     showUpdateDialog = true
@@ -425,7 +428,10 @@ fun App() {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (info.notes.isNotBlank()) {
-                                Text(info.notes.take(1200), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    UpdateChecker.plainNotes(info.notes).take(1200),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
                             }
                             Text(
                                 "Download now? The installer opens automatically when it finishes.",
@@ -712,7 +718,7 @@ private fun RemoteCard(
 ) {
     val ready = device != null
     val accent = if (target == Target.TV) AccentBlue else AccentViolet
-    val icon = if (target == Target.TV) Icons.Filled.Tv else Icons.Filled.Dvr
+    val icon = if (target == Target.TV) Icons.Filled.Tv else Icons.AutoMirrored.Filled.Dvr
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
@@ -830,7 +836,7 @@ private fun ToolsScreen(
             "Try codes until the TV reacts", AccentBlue,
         ) { onFindTarget(Target.TV) },
         ToolTileData(
-            Icons.Filled.Dvr, "Find cable-box code",
+            Icons.AutoMirrored.Filled.Dvr, "Find cable-box code",
             "For the Videocon d2h box", AccentViolet,
         ) { onFindTarget(Target.STB) },
         ToolTileData(
@@ -1140,7 +1146,7 @@ private fun IrdbScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    if (isTv) Icons.Filled.Tv else Icons.Filled.Dvr,
+                                    if (isTv) Icons.Filled.Tv else Icons.AutoMirrored.Filled.Dvr,
                                     contentDescription = null,
                                     tint = accent,
                                     modifier = Modifier.size(20.dp),
@@ -1205,7 +1211,7 @@ private fun DeviceCard(device: IrDevice, active: Boolean, onClick: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (device.category == "TV") Icons.Filled.Tv else Icons.Filled.Dvr,
+                    if (device.category == "TV") Icons.Filled.Tv else Icons.AutoMirrored.Filled.Dvr,
                     contentDescription = null,
                     tint = if (active) Color(0xFF7EE2A8) else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -2573,7 +2579,7 @@ private fun WizardScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            if (target == Target.TV) Icons.Filled.Tv else Icons.Filled.Dvr,
+                            if (target == Target.TV) Icons.Filled.Tv else Icons.AutoMirrored.Filled.Dvr,
                             contentDescription = null,
                             tint = if (target == Target.TV) AccentBlue else AccentViolet,
                             modifier = Modifier.size(24.dp),

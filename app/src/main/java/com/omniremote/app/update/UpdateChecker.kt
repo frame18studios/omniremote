@@ -34,6 +34,19 @@ object UpdateChecker {
             .filter { it.isNotBlank() }
             .map { it.toIntOrNull() ?: 0 }
 
+    /** Strips Markdown so release notes read as plain text in the update dialog. */
+    fun plainNotes(markdown: String): String =
+        markdown.lineSequence()
+            .map { line ->
+                line
+                    .replace(Regex("!?\\[([^\\]]*)\\]\\(([^)]+)\\)"), "$1")
+                    .replace(Regex("[*_`#>]+"), "")
+                    .trim()
+            }
+            .joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+
     /**
      * Returns the latest release if it contains an APK asset, otherwise null.
      * Throws on network/HTTP failure so the UI can show the reason.
