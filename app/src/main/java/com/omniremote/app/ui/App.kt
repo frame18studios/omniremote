@@ -1371,7 +1371,10 @@ private fun RemoteScreen(
         when {
             homeKey != null -> sendKey(homeKey, false, true)
             atv?.ready == true -> atv?.sendKey(AtvKeys.codeFor("HOME") ?: 3)
-            menuKey != null -> sendKey(menuKey, false, true)
+            menuKey != null -> {
+                sendKey(menuKey, false, true)
+                onMessage("This pack has no Home code - sent Menu")
+            }
             else -> onMessage("This remote has no Home button")
         }
     }

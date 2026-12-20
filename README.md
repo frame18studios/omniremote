@@ -29,8 +29,8 @@ wireless arcs on a navy tile (adaptive, legacy and Android 13 themed-icon layers
   its own locked code pack.
 - **Code packs** bundled from [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB):
   BPL (RC5), Konka `KK-Y199` / `KK-Y250A` (NECext `0x0119`), Android TV (NEC `0x01`),
-  Videocon TV and Videocon SAT (raw, with its D-pad keys named up/left/right/down). Every
-  button is tappable.
+  Videocon TV and Videocon SAT (raw; their unnamed D-pad keys were named up/left/right/down by
+  matching the decoded command bytes). Every button is tappable.
 - **Remote screen** — a near-black remote face with a round D-pad (▲ ◀ OK ▶ ▼), tall VOL and CH
   rockers at the sides, and a six-button cluster underneath: Back, Home, 123 (type digits),
   Mute, Menu and HDMI. Tap a direction, hold it to repeat, or swipe across the pad to send a
