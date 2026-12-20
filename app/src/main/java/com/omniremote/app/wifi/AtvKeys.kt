@@ -13,6 +13,7 @@ object AtvKeys {
         "BACK" -> 4
         "HOME" -> 3
         "MENU" -> 82
+        "SEARCH" -> 84
         "VOL+" -> 24
         "VOL-" -> 25
         "MUTE" -> 164
