@@ -16,6 +16,12 @@ Built first to control a **BPL 55U-A4310 Android TV (Konka board)** and a
 The app icon is a white remote with a round button, emitting one warm IR arc and two blue
 wireless arcs on a navy tile (adaptive, legacy and Android 13 themed-icon layers).
 
+## Screenshots
+
+| Home | TV remote | Cable box | Setup & tools |
+| --- | --- | --- | --- |
+| <img src="docs/shots/home.png" width="180" /> | <img src="docs/shots/remote.png" width="180" /> | <img src="docs/shots/remote2.png" width="180" /> | <img src="docs/shots/tools.png" width="180" /> |
+
 ## What works
 
 - **Two remotes, side by side** — one screen for the **BPL 55U-A4310 Android TV** and one for
@@ -26,11 +32,11 @@ wireless arcs on a navy tile (adaptive, legacy and Android 13 themed-icon layers
   Videocon TV and Videocon SAT (raw, with its D-pad keys named up/left/right/down). Every
   button is tappable.
 - **Remote screen** — a near-black remote face with a round D-pad (▲ ◀ OK ▶ ▼), tall VOL and CH
-  rockers at the sides, and a six-key shortcut cluster underneath: Keyboard (type digits),
-  Home/Menu, More buttons, plus the three most useful quick keys the pack has (Back, Last
-  channel, Info, Mute, Search, Input or Settings). Tap to transmit, hold to repeat using the
-  protocol's real repeat frame (NEC short burst, Samsung repeat, RC5/RC6 toggle bit kept stable
-  while held). The screen stays awake while a remote is open.
+  rockers at the sides, and a six-button cluster underneath: Back, Home, 123 (type digits),
+  Mute, Menu and HDMI. Tap a direction, hold it to repeat, or swipe across the pad to send a
+  direction. Tap to transmit, hold to repeat using the protocol's real repeat frame (NEC short
+  burst, Samsung repeat, RC5/RC6 toggle bit kept stable while held). In landscape the pad and
+  the buttons sit side by side. The screen stays awake while a remote is open.
 - **Home and Setup & tools** — Home shows the TV and d2h cards with their status and saved
   scenes; Setup & tools is a two-column grid of tiles for finding codes, checking the IR
   blaster, importing/exporting codes, the online database and every bundled pack.

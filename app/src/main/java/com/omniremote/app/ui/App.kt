@@ -1,11 +1,14 @@
 package com.omniremote.app.ui
 
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +106,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -110,6 +114,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -149,6 +154,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF5AA9FF),
@@ -1569,12 +1575,11 @@ private fun RemoteScreen(
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // One open remote face on a near-black surface: the pad takes the free space
-                // above the rockers so the face fills the phone at any screen height.
-                Box(
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
+                // One open remote face on a near-black surface. In portrait the pad sits above
+                // the rockers; in landscape the pad and the button cluster sit side by side.
+                val landscape =
+                    LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                val pad: @Composable () -> Unit = {
                     AtvDPad(
                         up = up,
                         down = down,
@@ -1583,86 +1588,112 @@ private fun RemoteScreen(
                         ok = ok,
                     ) { k, r -> sendKey(k, r, false) }
                 }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(176.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Rocker("VOL", volUp, volDown, Modifier.weight(0.62f).fillMaxHeight()) { k, r ->
-                        sendKey(k, r, false)
-                    }
-                    Column(
-                        modifier = Modifier.weight(2.1f).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                val cluster: @Composable () -> Unit = {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .height(176.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Rocker("VOL", volUp, volDown, Modifier.weight(0.62f).fillMaxHeight()) { k, r ->
+                            sendKey(k, r, false)
+                        }
+                        Column(
+                            modifier = Modifier.weight(2.1f).fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            RemoteAction(
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                label = "Back",
-                                enabled = backKey != null,
-                                modifier = Modifier.weight(1f),
-                            ) { backKey?.let { sendKey(it, false, true) } }
-                            RemoteAction(
-                                icon = Icons.Filled.Home,
-                                label = "Home",
-                                enabled = homeEnabled,
-                                accent = homeKey != null,
-                                modifier = Modifier.weight(1f),
-                            ) { homeTap() }
-                            RemoteAction(
-                                icon = Icons.Filled.Keyboard,
-                                label = "123",
-                                modifier = Modifier.weight(1f),
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                showKeyboard = true
+                                RemoteAction(
+                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                    label = "Back",
+                                    enabled = backKey != null,
+                                    modifier = Modifier.weight(1f),
+                                ) { backKey?.let { sendKey(it, false, true) } }
+                                RemoteAction(
+                                    icon = Icons.Filled.Home,
+                                    label = "Home",
+                                    enabled = homeEnabled,
+                                    accent = homeKey != null,
+                                    modifier = Modifier.weight(1f),
+                                ) { homeTap() }
+                                RemoteAction(
+                                    icon = Icons.Filled.Keyboard,
+                                    label = "123",
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    showKeyboard = true
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (muteSlot != null) {
+                                    RemoteAction(
+                                        icon = keyIcon(canonicalKey(muteSlot.label)),
+                                        label = displayLabel(muteSlot.label),
+                                        tint = Color(0xFFFFC76A),
+                                        modifier = Modifier.weight(1f),
+                                    ) { sendKey(muteSlot, false, true) }
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                if (menuSlot != null) {
+                                    RemoteAction(
+                                        icon = keyIcon(canonicalKey(menuSlot.label)),
+                                        label = displayLabel(menuSlot.label),
+                                        modifier = Modifier.weight(1f),
+                                    ) { sendKey(menuSlot, false, true) }
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                if (hdmiSlot != null) {
+                                    RemoteAction(
+                                        icon = Icons.Filled.Tv,
+                                        label = if (canonicalKey(hdmiSlot.label) == "INPUT") "HDMI"
+                                        else displayLabel(hdmiSlot.label),
+                                        modifier = Modifier.weight(1f),
+                                    ) { sendKey(hdmiSlot, false, true) }
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
-                        Row(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (muteSlot != null) {
-                                RemoteAction(
-                                    icon = keyIcon(canonicalKey(muteSlot.label)),
-                                    label = displayLabel(muteSlot.label),
-                                    tint = Color(0xFFFFC76A),
-                                    modifier = Modifier.weight(1f),
-                                ) { sendKey(muteSlot, false, true) }
-                            } else {
-                                Spacer(Modifier.weight(1f))
-                            }
-                            if (menuSlot != null) {
-                                RemoteAction(
-                                    icon = keyIcon(canonicalKey(menuSlot.label)),
-                                    label = displayLabel(menuSlot.label),
-                                    modifier = Modifier.weight(1f),
-                                ) { sendKey(menuSlot, false, true) }
-                            } else {
-                                Spacer(Modifier.weight(1f))
-                            }
-                            if (hdmiSlot != null) {
-                                RemoteAction(
-                                    icon = Icons.Filled.Tv,
-                                    label = if (canonicalKey(hdmiSlot.label) == "INPUT") "HDMI"
-                                    else displayLabel(hdmiSlot.label),
-                                    modifier = Modifier.weight(1f),
-                                ) { sendKey(hdmiSlot, false, true) }
-                            } else {
-                                Spacer(Modifier.weight(1f))
-                            }
+                        Rocker("CH", chUp, chDown, Modifier.weight(0.62f).fillMaxHeight()) { k, r ->
+                            sendKey(k, r, false)
                         }
                     }
-                    Rocker("CH", chUp, chDown, Modifier.weight(0.62f).fillMaxHeight()) { k, r ->
-                        sendKey(k, r, false)
+                }
+
+                if (landscape) {
+                    Row(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { pad() }
+                        Column(
+                            modifier = Modifier.weight(1.2f),
+                            verticalArrangement = Arrangement.Center,
+                        ) { cluster() }
                     }
+                } else {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { pad() }
+                    cluster()
                 }
 
                 Text(
@@ -1984,7 +2015,7 @@ private fun keyIcon(canonical: String): ImageVector = when (canonical) {
     else -> Icons.Filled.Apps
 }
 
-/** Big circular D-pad with a gradient ring and a labelled OK button in the middle. */
+/** Big circular D-pad: tap a direction to send it, hold to repeat, or swipe from anywhere on it. */
 @Composable
 private fun AtvDPad(
     up: IrKey?,
@@ -1994,7 +2025,60 @@ private fun AtvDPad(
     ok: IrKey?,
     onSend: (IrKey, Boolean) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth(0.86f).aspectRatio(1f)) {
+    var held by remember { mutableStateOf<IrKey?>(null) }
+    LaunchedEffect(held) {
+        val k = held ?: return@LaunchedEffect
+        onSend(k, false)
+        delay(450)
+        while (isActive) {
+            onSend(k, true)
+            delay(110)
+        }
+    }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth(0.86f)
+            .aspectRatio(1f)
+            .pointerInput(up, down, left, right, ok) {
+                val slop = 18.dp.toPx()
+                awaitEachGesture {
+                    val first = awaitFirstDown()
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    fun keyAt(p: Offset): IrKey? {
+                        val delta = p - center
+                        if (delta.getDistance() < minOf(size.width, size.height) * 0.19f) return ok
+                        return when {
+                            abs(delta.y) >= abs(delta.x) -> if (delta.y < 0) up else down
+                            else -> if (delta.x < 0) left else right
+                        }
+                    }
+                    fun directionOf(delta: Offset): IrKey? = when {
+                        abs(delta.y) >= abs(delta.x) -> if (delta.y < 0) up else down
+                        else -> if (delta.x < 0) left else right
+                    }
+
+                    var key = keyAt(first.position)
+                    held = key
+                    var anchor = first.position
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == first.id } ?: break
+                        if (!change.pressed) break
+                        val delta = change.position - anchor
+                        if (delta.getDistance() > slop) {
+                            val dir = directionOf(delta)
+                            if (dir != null && dir !== key) {
+                                key = dir
+                                held = dir
+                                anchor = change.position
+                            }
+                        }
+                        change.consume()
+                    }
+                    held = null
+                }
+            },
+    ) {
         val d = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 2.dp.toPx()
@@ -2023,17 +2107,12 @@ private fun AtvDPad(
                 style = Stroke(stroke),
             )
         }
-        DPadArrow(Icons.Filled.KeyboardArrowUp, "Up", up, Modifier.align(Alignment.TopCenter).padding(top = d * 0.075f), onSend)
-        DPadArrow(Icons.Filled.KeyboardArrowDown, "Down", down, Modifier.align(Alignment.BottomCenter).padding(bottom = d * 0.075f), onSend)
-        DPadArrow(Icons.Filled.KeyboardArrowLeft, "Left", left, Modifier.align(Alignment.CenterStart).padding(start = d * 0.04f), onSend)
-        DPadArrow(Icons.Filled.KeyboardArrowRight, "Right", right, Modifier.align(Alignment.CenterEnd).padding(end = d * 0.04f), onSend)
-        ok?.let { k ->
-            HoldBox(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(d * 0.37f),
-                onSend = { r -> onSend(k, r) },
-            ) {
+        DPadArrow(Icons.Filled.KeyboardArrowUp, "Up", up, Modifier.align(Alignment.TopCenter).padding(top = d * 0.075f))
+        DPadArrow(Icons.Filled.KeyboardArrowDown, "Down", down, Modifier.align(Alignment.BottomCenter).padding(bottom = d * 0.075f))
+        DPadArrow(Icons.Filled.KeyboardArrowLeft, "Left", left, Modifier.align(Alignment.CenterStart).padding(start = d * 0.04f))
+        DPadArrow(Icons.Filled.KeyboardArrowRight, "Right", right, Modifier.align(Alignment.CenterEnd).padding(end = d * 0.04f))
+        if (ok != null) {
+            Box(Modifier.align(Alignment.Center).size(d * 0.37f), contentAlignment = Alignment.Center) {
                 Text(
                     "OK",
                     fontSize = 18.sp,
@@ -2052,10 +2131,9 @@ private fun DPadArrow(
     description: String,
     key: IrKey?,
     modifier: Modifier = Modifier,
-    onSend: (IrKey, Boolean) -> Unit,
 ) {
     if (key == null) return
-    HoldBox(modifier = modifier.size(64.dp), onSend = { r -> onSend(key, r) }) {
+    Box(modifier = modifier.size(64.dp), contentAlignment = Alignment.Center) {
         Icon(
             icon,
             contentDescription = description,
