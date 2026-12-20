@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -40,19 +41,28 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Dvr
 import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.Warning
@@ -67,6 +77,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -141,20 +152,30 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF2BA7F0),
-    onPrimary = Color(0xFF002233),
-    primaryContainer = Color(0xFF0E3A4E),
-    onPrimaryContainer = Color(0xFFBDE9FF),
-    secondary = Color(0xFFFFB74D),
-    onSecondary = Color(0xFF3A1F00),
-    tertiary = Color(0xFFFF5A36),
-    background = Color(0xFF0B1224),
-    onBackground = Color(0xFFE6EDF3),
-    surface = Color(0xFF121B2E),
-    onSurface = Color(0xFFE6EDF3),
-    surfaceVariant = Color(0xFF1B2430),
-    onSurfaceVariant = Color(0xFFA9B7C6),
+    primary = Color(0xFF5AA9FF),
+    onPrimary = Color(0xFF04121F),
+    primaryContainer = Color(0xFF16324D),
+    onPrimaryContainer = Color(0xFFD3E8FF),
+    secondary = Color(0xFFFFB86B),
+    onSecondary = Color(0xFF2E1A00),
+    tertiary = Color(0xFFFF6B6B),
+    background = Color(0xFF07090D),
+    onBackground = Color(0xFFEEF2F8),
+    surface = Color(0xFF11151D),
+    onSurface = Color(0xFFEEF2F8),
+    surfaceVariant = Color(0xFF1A1F29),
+    onSurfaceVariant = Color(0xFF9AA6B8),
+    outline = Color(0xFF2A3140),
+    outlineVariant = Color(0xFF1F2532),
 )
+
+/** Shared surfaces so every screen uses the same near-black card look. */
+private val BgColor = Color(0xFF07090D)
+private val CardColor = Color(0xFF11151D)
+private val CardBorder = Color(0xFF232B3A)
+private val AccentBlue = Color(0xFF5AA9FF)
+private val AccentViolet = Color(0xFF9D7CFF)
+private val SuccessGreen = Color(0xFF3DD68C)
 
 sealed interface Screen {
     data object Home : Screen
@@ -444,49 +465,65 @@ private fun HomeScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("OmniRemote", fontWeight = FontWeight.Bold) },
-                actions = {
-                    IconButton(onClick = onCheckUpdates) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Check for updates")
-                    }
-                    IconButton(onClick = onSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
     ) { padding ->
         Column(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                "Which remote do you need?",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "OmniRemote",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Your TV and cable box, one remote",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeIconButton(Icons.Filled.Refresh, "Check for updates", onCheckUpdates)
+                    HomeIconButton(Icons.Filled.Settings, "Settings", onSettings)
+                }
+            }
+            Spacer(Modifier.height(2.dp))
 
             if (!hasEmitter) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF3A1F1F)),
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xFF241B10),
+                    border = BorderStroke(1.dp, Color(0xFF4A3418)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFF8A8A))
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("This phone can't send infrared", fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .background(Color(0xFF3A2A16), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Warning,
+                                contentDescription = null,
+                                tint = Color(0xFFFFC46B),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("No IR blaster on this phone", fontWeight = FontWeight.SemiBold)
                             Text(
-                                "OmniRemote needs a phone with an IR blaster.",
+                                "IR buttons need one. Wi-Fi control still works on the TV.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -518,27 +555,85 @@ private fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     macros.forEach { m ->
-                        AssistChip(
-                            onClick = { onRunMacro(m) },
-                            label = { Text(m.name) },
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF141922),
+                            border = BorderStroke(1.dp, CardBorder),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onRunMacro(m) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.PlayArrow,
+                                    contentDescription = null,
+                                    tint = AccentBlue,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(m.name, fontWeight = FontWeight.Medium)
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
-            OutlinedButton(
-                onClick = onTools,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = CardColor,
+                border = BorderStroke(1.dp, CardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable { onTools() },
             ) {
-                Text("Setup & tools", fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color(0xFF1A2230), RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Tune,
+                            contentDescription = null,
+                            tint = Color(0xFFB9C6DA),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Setup & tools",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Find codes, check IR, more packs",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+
             Text(
-                "Point the top edge of the phone at the device, just like the real remote.",
+                "Point the top edge of the phone at your device, just like the real remote.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp),
             )
         }
     }
@@ -578,6 +673,26 @@ private fun HomeScreen(
 }
 
 @Composable
+private fun HomeIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF141922))
+            .border(1.dp, CardBorder, CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
 private fun RemoteCard(
     target: Target,
     device: IrDevice?,
@@ -585,52 +700,106 @@ private fun RemoteCard(
     onFind: () -> Unit,
 ) {
     val ready = device != null
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { if (ready) onOpen() else onFind() },
-        colors = CardDefaults.cardColors(
-            containerColor = if (ready) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.primaryContainer,
-        ),
+    val accent = if (target == Target.TV) AccentBlue else AccentViolet
+    val icon = if (target == Target.TV) Icons.Filled.Tv else Icons.Filled.Dvr
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = CardColor,
+        border = BorderStroke(1.dp, CardBorder),
     ) {
-        Column(Modifier.fillMaxWidth().padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { if (ready) onOpen() else onFind() }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(
+                            Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.45f))),
+                            RoundedCornerShape(18.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = Color(0xFF0A0F18),
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
                     Text(
                         target.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (ready) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = accent,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         target.model,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (ready) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
                     )
-                    Text(
-                        if (ready && device != null) "Ready · ${device.keys.size} buttons"
-                        else "Not set up yet · tap to find the right code",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (ready) MaterialTheme.colorScheme.onSurfaceVariant
-                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .background(if (ready) SuccessGreen else Color(0xFF66748C), CircleShape),
+                        )
+                        Text(
+                            if (ready && device != null) "Ready · ${device.keys.size} buttons"
+                            else "Tap to set it up",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ready) MaterialTheme.colorScheme.onSurfaceVariant else accent,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(Color(0xFF1A202B), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (ready) Icons.Filled.ChevronRight else Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                Icon(
-                    imageVector = if (ready) Icons.Filled.ChevronRight else Icons.Filled.Search,
-                    contentDescription = null,
-                    tint = if (ready) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.onPrimaryContainer,
-                )
             }
             if (ready) {
-                TextButton(onClick = onFind, contentPadding = PaddingValues(0.dp)) {
-                    Text("Buttons not working? Find the code again")
-                }
+                Text(
+                    "Buttons not working? Find the code again",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = accent,
+                    modifier = Modifier
+                        .padding(start = 86.dp, end = 16.dp, bottom = 10.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onFind() }
+                        .padding(vertical = 4.dp),
+                )
             }
         }
     }
 }
+
+private data class ToolTileData(
+    val icon: ImageVector,
+    val title: String,
+    val subtitle: String,
+    val tint: Color,
+    val onClick: () -> Unit,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -644,12 +813,43 @@ private fun ToolsScreen(
     onIrdb: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val tools = listOf(
+        ToolTileData(
+            Icons.Filled.Tv, "Find TV code",
+            "Try codes until the TV reacts", AccentBlue,
+        ) { onFindTarget(Target.TV) },
+        ToolTileData(
+            Icons.Filled.Dvr, "Find cable-box code",
+            "For the Videocon d2h box", AccentViolet,
+        ) { onFindTarget(Target.STB) },
+        ToolTileData(
+            Icons.Filled.Tune, "Try codes one by one",
+            "Advanced: sweep every code", Color(0xFF2BA7F0), onFuzzer,
+        ),
+        ToolTileData(
+            Icons.Filled.Sensors, "Check IR blaster",
+            if (hasEmitter) "See it through a phone camera" else "This phone reports no IR",
+            Color(0xFFFFB86B), onEmitterCheck,
+        ),
+        ToolTileData(
+            Icons.Filled.SwapVert, "Add or share codes",
+            "Paste a code or export yours", SuccessGreen, onImportExport,
+        ),
+        ToolTileData(
+            Icons.Filled.CloudDownload, "Get more buttons",
+            "Search the online IR database", AccentBlue, onIrdb,
+        ),
+        ToolTileData(
+            Icons.Filled.Inventory2, "All code packs",
+            "Browse every bundled set", AccentViolet, onPacks,
+        ),
+    )
     Scaffold(
         snackbarHost = {},
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Setup & tools") },
+                title = { Text("Setup & tools", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -661,74 +861,103 @@ private fun ToolsScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .padding(padding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            ToolRow(
-                title = "Find my TV code",
-                subtitle = "The app tries codes until your TV reacts",
-                onClick = { onFindTarget(Target.TV) },
-            )
-            ToolRow(
-                title = "Find my cable-box code",
-                subtitle = "Same thing, for the Videocon d2h box",
-                onClick = { onFindTarget(Target.STB) },
-            )
-            ToolRow(
-                title = "Try codes one by one",
-                subtitle = "Advanced: sweep every code yourself and save the one that works",
-                onClick = onFuzzer,
-            )
-            ToolRow(
-                title = "Check the IR blaster",
-                subtitle = if (hasEmitter) "See the blaster through a second phone's camera"
-                else "This phone reports no IR blaster",
-                onClick = onEmitterCheck,
-            )
-            ToolRow(
-                title = "Add or share codes",
-                subtitle = "Paste a code from the internet, or send your buttons to someone",
-                onClick = onImportExport,
-            )
-            ToolRow(
-                title = "Get more buttons",
-                subtitle = "Search the online IR database for your TV or box",
-                onClick = onIrdb,
-            )
-            ToolRow(
-                title = "All code packs",
-                subtitle = "Browse every bundled set of buttons",
-                onClick = onPacks,
-            )
+            itemsIndexed(
+                items = tools,
+                span = { i, _ ->
+                    if (i == tools.lastIndex && tools.size % 2 == 1) GridItemSpan(maxLineSpan)
+                    else GridItemSpan(1)
+                },
+            ) { i, tool ->
+                ToolTile(tool, wide = i == tools.lastIndex && tools.size % 2 == 1)
+            }
         }
     }
 }
 
 @Composable
-private fun ToolRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+private fun ToolTile(tool: ToolTileData, wide: Boolean = false) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (wide) 92.dp else 132.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable { tool.onClick() },
+        shape = RoundedCornerShape(22.dp),
+        color = CardColor,
+        border = BorderStroke(1.dp, CardBorder),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, fontWeight = FontWeight.SemiBold)
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (wide) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                ToolIconBadge(tool)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        tool.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        tool.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
+                Icon(
+                    Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ToolIconBadge(tool)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    tool.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                Text(
+                    tool.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun ToolIconBadge(tool: ToolTileData) {
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .background(tool.tint.copy(alpha = 0.15f), RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            tool.icon,
+            contentDescription = null,
+            tint = tool.tint,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -852,9 +1081,14 @@ private fun IrdbScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AssistChip(onClick = { category = null }, label = { Text("All") })
+                FilterChip(
+                    selected = category == null,
+                    onClick = { category = null },
+                    label = { Text("All") },
+                )
                 irdb.categories().forEach { c ->
-                    AssistChip(
+                    FilterChip(
+                        selected = category == c,
                         onClick = { category = if (category == c) null else c },
                         label = { Text(c) },
                     )
@@ -867,23 +1101,42 @@ private fun IrdbScreen(
             )
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 10.dp),
             ) {
                 items(results.size) { i ->
                     val e = results[i]
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { download(e) },
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ),
+                    val isTv = e.category == "TV"
+                    val accent = if (isTv) AccentBlue else AccentViolet
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { download(e) },
+                        shape = RoundedCornerShape(20.dp),
+                        color = CardColor,
+                        border = BorderStroke(1.dp, CardBorder),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(13.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    if (isTv) Icons.Filled.Tv else Icons.Filled.Dvr,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             Column(Modifier.weight(1f)) {
-                                Text(e.title, fontWeight = FontWeight.SemiBold)
+                                Text(e.title, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Text(
                                     e.category,
                                     style = MaterialTheme.typography.bodySmall,
@@ -896,7 +1149,19 @@ private fun IrdbScreen(
                                     strokeWidth = 2.dp,
                                 )
                             } else {
-                                Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .background(Color(0xFF1A202B), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.CloudDownload,
+                                        contentDescription = "Download",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -908,16 +1173,33 @@ private fun IrdbScreen(
 
 @Composable
 private fun DeviceCard(device: IrDevice, active: Boolean, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().clickable { onClick() },
-        colors = CardDefaults.cardColors(
-            containerColor = if (active) Color(0xFF12301C) else MaterialTheme.colorScheme.surface,
-        ),
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { onClick() },
+        shape = RoundedCornerShape(20.dp),
+        color = if (active) Color(0xFF0F231A) else CardColor,
+        border = BorderStroke(1.dp, if (active) Color(0xFF2A5A40) else CardBorder),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        if (active) Color(0xFF173A28) else Color(0xFF1A202B),
+                        RoundedCornerShape(13.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (device.category == "TV") Icons.Filled.Tv else Icons.Filled.Dvr,
+                    contentDescription = null,
+                    tint = if (active) Color(0xFF7EE2A8) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(device.name, fontWeight = FontWeight.SemiBold)
@@ -937,7 +1219,11 @@ private fun DeviceCard(device: IrDevice, active: Boolean, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -1037,13 +1323,32 @@ private fun RemoteScreen(
     val mute = keyOf("MUTE")
     val back = keyOf("BACK")
     val home = keyOf("HOME")
+    val menu = keyOf("MENU")
     val search = keyOf("SEARCH", "VOICE", "ASSISTANT")
+    // Top row of the side cluster: keyboard, home (or menu), more. Bottom row: the best three
+    // of mute, search, back, last, input, info, settings that this pack has, so a pack without
+    // MUTE or HOME never leaves holes in the remote face.
+    val homeSlot: Pair<ImageVector, IrKey>? = when {
+        home != null -> Icons.Filled.Home to home
+        menu != null -> Icons.Filled.Menu to menu
+        else -> null
+    }
+    val quickRow: List<Triple<IrKey, ImageVector, String>> = listOf(
+        Triple(mute, Icons.Filled.VolumeOff, "Mute"),
+        Triple(search, Icons.Filled.Mic, "Search"),
+        Triple(back, Icons.AutoMirrored.Filled.ArrowBack, "Back"),
+        Triple(keyOf("LAST"), Icons.Filled.SkipPrevious, "Last channel"),
+        Triple(keyOf("INPUT"), Icons.Filled.Tv, "Input"),
+        Triple(keyOf("INFO"), Icons.Filled.Info, "Info"),
+        Triple(keyOf("SETTINGS"), Icons.Filled.Settings, "Settings"),
+    ).mapNotNull { t -> t.first?.let { Triple(it, t.second, t.third) } }.take(3)
     // Digits are reachable through the keyboard button, so they never clutter "More buttons".
-    // Last/Input/Settings live in "More buttons" so the face stays a clean six-key cluster.
     val numbers = (0..9).mapNotNull { n -> byCanon[n.toString()] }
     val usedIds = buildSet {
-        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute, home, back, search)
+        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute, back, home, search)
             .forEach { add(RemoteStore.keyId(it)) }
+        homeSlot?.let { add(RemoteStore.keyId(it.second)) }
+        quickRow.forEach { add(RemoteStore.keyId(it.first)) }
         numbers.forEach { add(RemoteStore.keyId(it)) }
     }
     val others = device.keys
@@ -1063,22 +1368,43 @@ private fun RemoteScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
+                                .background(Color(0xFF11151D))
+                                .border(1.dp, CardBorder, RoundedCornerShape(50))
                                 .clickable { menuOpen = true }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 Modifier
                                     .size(8.dp)
-                                    .background(Color(0xFF7EE2A8), CircleShape),
+                                    .background(
+                                        if (atv?.ready == true) SuccessGreen else AccentBlue,
+                                        CircleShape,
+                                    ),
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(target.title, fontWeight = FontWeight.Bold, maxLines = 1)
-                            if (atv?.ready == true) {
-                                Spacer(Modifier.width(6.dp))
-                                Text("Wi-Fi", fontSize = 10.sp, color = Color(0xFF7EE2A8))
+                            Column {
+                                Text(
+                                    target.title,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    lineHeight = 16.sp,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    if (atv?.ready == true) "Wi-Fi remote" else target.model,
+                                    fontSize = 9.5.sp,
+                                    lineHeight = 11.sp,
+                                    color = if (atv?.ready == true) SuccessGreen
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
                             }
-                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Remote options")
+                            Icon(
+                                Icons.Filled.ArrowDropDown,
+                                contentDescription = "Remote options",
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                         DropdownMenu(
                             expanded = menuOpen,
@@ -1177,7 +1503,8 @@ private fun RemoteScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    AssistChip(
+                    FilterChip(
+                        selected = punchThrough,
                         onClick = { punchThrough = !punchThrough },
                         label = {
                             Text(
@@ -1219,27 +1546,29 @@ private fun RemoteScreen(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp),
+                    .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(Modifier.height(10.dp))
-
-                // One open remote face on a near-black surface: big circular pad,
-                // rockers at the sides and a six-key cluster underneath.
-                AtvDPad(
-                    up = up,
-                    down = down,
-                    left = left,
-                    right = right,
-                    ok = ok,
-                ) { k, r -> sendKey(k, r, false) }
-
-                Spacer(Modifier.height(22.dp))
+                // One open remote face on a near-black surface: the pad takes the free space
+                // above the rockers so the face fills the phone at any screen height.
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AtvDPad(
+                        up = up,
+                        down = down,
+                        left = left,
+                        right = right,
+                        ok = ok,
+                    ) { k, r -> sendKey(k, r, false) }
+                }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(168.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .height(172.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Rocker("VOL", volUp, volDown, Modifier.weight(0.72f).fillMaxHeight()) { k, r ->
@@ -1254,15 +1583,15 @@ private fun RemoteScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircleAction(Icons.Filled.Keyboard, "Keyboard", size = 54.dp) {
+                            CircleAction(Icons.Filled.Keyboard, "Keyboard", size = 56.dp) {
                                 showKeyboard = true
                             }
-                            home?.let { k ->
-                                CircleAction(Icons.Filled.Home, "Home", size = 54.dp) {
+                            homeSlot?.let { (icon, k) ->
+                                CircleAction(icon, if (icon == Icons.Filled.Home) "Home" else "Menu", size = 56.dp) {
                                     sendKey(k, false, true)
                                 }
                             }
-                            CircleAction(Icons.Filled.Apps, "More buttons", size = 54.dp) {
+                            CircleAction(Icons.Filled.Apps, "More buttons", size = 56.dp) {
                                 showMore = true
                             }
                         }
@@ -1271,22 +1600,8 @@ private fun RemoteScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            mute?.let { k ->
-                                CircleAction(Icons.Filled.VolumeOff, "Mute", size = 54.dp) {
-                                    sendKey(k, false, true)
-                                }
-                            }
-                            if (search != null || atv?.ready == true) {
-                                CircleAction(Icons.Filled.Mic, "Search", size = 54.dp) {
-                                    if (search != null) {
-                                        sendKey(search, false, true)
-                                    } else {
-                                        atv?.sendKey(AtvKeys.codeFor("SEARCH") ?: 84)
-                                    }
-                                }
-                            }
-                            back?.let { k ->
-                                CircleAction(Icons.AutoMirrored.Filled.ArrowBack, "Back", size = 54.dp) {
+                            quickRow.forEach { (k, icon, label) ->
+                                CircleAction(icon, label, size = 56.dp) {
                                     sendKey(k, false, true)
                                 }
                             }
@@ -1302,7 +1617,7 @@ private fun RemoteScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp),
                 )
             }
         }
@@ -1597,10 +1912,11 @@ private fun displayLabel(label: String): String = when (canonicalKey(label)) {
     "NEXT" -> "Next"
     "REWIND" -> "Rew"
     "FORWARD" -> "Fwd"
+    "UNKNOWN" -> "Other key"
     else -> label
 }
 
-/** Big circular D-pad with a gradient ring and chevron arrows. */
+/** Big circular D-pad with a gradient ring and a labelled OK button in the middle. */
 @Composable
 private fun AtvDPad(
     up: IrKey?,
@@ -1610,13 +1926,13 @@ private fun AtvDPad(
     ok: IrKey?,
     onSend: (IrKey, Boolean) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth(0.96f).aspectRatio(1f)) {
+    BoxWithConstraints(Modifier.fillMaxWidth(0.86f).aspectRatio(1f)) {
         val d = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 2.dp.toPx()
             // Slightly lighter disc than the screen so the pad reads as a raised wheel.
             drawCircle(
-                color = Color(0xFF101319),
+                color = Color(0xFF10141B),
                 radius = size.minDimension / 2 - stroke,
             )
             drawCircle(
@@ -1626,26 +1942,38 @@ private fun AtvDPad(
                 radius = size.minDimension / 2 - stroke,
                 style = Stroke(stroke),
             )
+            // Filled OK disc with the same gradient ring.
+            drawCircle(
+                color = Color(0xFF18202E),
+                radius = size.minDimension * 0.185f,
+            )
             drawCircle(
                 brush = Brush.sweepGradient(
                     listOf(Color(0xFF8B5CF6), Color(0xFF2BA7F0)),
                 ),
-                radius = size.minDimension * 0.18f,
+                radius = size.minDimension * 0.185f,
                 style = Stroke(stroke),
             )
         }
-        DPadArrow(Icons.Filled.KeyboardArrowUp, "Up", up, Modifier.align(Alignment.TopCenter).padding(top = d * 0.07f), onSend)
-        DPadArrow(Icons.Filled.KeyboardArrowDown, "Down", down, Modifier.align(Alignment.BottomCenter).padding(bottom = d * 0.07f), onSend)
+        DPadArrow(Icons.Filled.KeyboardArrowUp, "Up", up, Modifier.align(Alignment.TopCenter).padding(top = d * 0.075f), onSend)
+        DPadArrow(Icons.Filled.KeyboardArrowDown, "Down", down, Modifier.align(Alignment.BottomCenter).padding(bottom = d * 0.075f), onSend)
         DPadArrow(Icons.Filled.KeyboardArrowLeft, "Left", left, Modifier.align(Alignment.CenterStart).padding(start = d * 0.04f), onSend)
         DPadArrow(Icons.Filled.KeyboardArrowRight, "Right", right, Modifier.align(Alignment.CenterEnd).padding(end = d * 0.04f), onSend)
         ok?.let { k ->
             HoldBox(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(d * 0.36f)
-                    .border(2.dp, Color(0xFF8B5CF6), CircleShape),
+                    .size(d * 0.37f),
                 onSend = { r -> onSend(k, r) },
-            )
+            ) {
+                Text(
+                    "OK",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = Color(0xFFF2F5FA),
+                )
+            }
         }
     }
 }
@@ -1663,7 +1991,7 @@ private fun DPadArrow(
         Icon(
             icon,
             contentDescription = description,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(38.dp),
             tint = Color(0xFFE8EEF7),
         )
     }
@@ -1728,6 +2056,7 @@ private fun Rocker(
                 style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFC7D2E0),
                 fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
             )
             if (down != null) {
                 HoldBox(Modifier.weight(1f).fillMaxWidth(), onSend = { r -> onSend(down, r) }) {
@@ -1763,7 +2092,8 @@ private val VOLUME_KEYS = setOf("VOL+", "VOL-", "MUTE")
 
 /** Maps label variants (VOL+, VOL_UP, VOLUME UP, CHANNELDOWN, …) to one canonical key name. */
 private fun canonicalKey(label: String): String {
-    val s = label.uppercase().replace(Regex("[\\s_\\-.]+"), "")
+    // Keep "-" so "VOL-" and "CH-" stay distinct from the "+" keys.
+    val s = label.uppercase().replace(Regex("[\\s_\\.]+"), "")
     val mapped = when {
         s.startsWith("VOLUME") -> s.replaceFirst("VOLUME", "VOL")
         s.startsWith("CHANNEL") -> s.replaceFirst("CHANNEL", "CH")
@@ -1774,17 +2104,19 @@ private fun canonicalKey(label: String): String {
         "VOLDOWN", "VOLDN", "VOL-" -> "VOL-"
         "CHUP", "CH+" -> "CH+"
         "CHDOWN", "CHDN", "CH-" -> "CH-"
-        "PWR", "ONOFF", "STANDBY" -> "POWER"
-        "ENTER", "SELECT", "DPADCENTER", "DPADOK" -> "OK"
-        "RETURN", "EXIT" -> "BACK"
-        "SOURCE", "INPUT", "TVAV", "AV" -> "INPUT"
-        "DISPLAY", "OSD" -> "INFO"
-        "RECALL", "LASTCH", "CHRECALL", "PRECH" -> "LAST"
-        "SETUP" -> "SETTINGS"
-        "EPG" -> "GUIDE"
-        "REW", "REWIND" -> "REWIND"
-        "FF", "FFWD", "FASTFORWARD" -> "FORWARD"
-        else -> mapped
+        else -> when (mapped.replace("-", "")) {
+            "PWR", "ONOFF", "STANDBY" -> "POWER"
+            "ENTER", "SELECT", "DPADCENTER", "DPADOK" -> "OK"
+            "RETURN", "EXIT" -> "BACK"
+            "SOURCE", "INPUT", "TVAV", "AV" -> "INPUT"
+            "DISPLAY", "OSD" -> "INFO"
+            "RECALL", "LASTCH", "CHRECALL", "PRECH" -> "LAST"
+            "SETUP" -> "SETTINGS"
+            "EPG" -> "GUIDE"
+            "REW", "REWIND" -> "REWIND"
+            "FF", "FFWD", "FASTFORWARD" -> "FORWARD"
+            else -> mapped
+        }
     }
 }
 
@@ -1797,8 +2129,8 @@ private fun RemoteKey(
     label: String,
     dimmed: Boolean = false,
     height: Dp = 52.dp,
-    color: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    color: Color = Color(0xFF1B2230),
+    contentColor: Color = Color(0xFFE8EEF7),
     fontSize: TextUnit = 13.sp,
     onSend: (repeat: Boolean, announce: Boolean) -> Unit,
 ) {
@@ -1987,7 +2319,7 @@ private fun WizardScreen(
                             )
                         }
                         Text(
-                            "It moves to the next test every 2 seconds. Tap the green button the " +
+                            "It moves to the next test every 2 seconds. Tap the button the " +
                                 "instant the device reacts — the code freezes on touch-down.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -2019,25 +2351,59 @@ private fun WizardScreen(
                 return@Column
             }
 
-            Text(
-                "Pack ${index + 1} of ${candidates.size}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                device.name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "${device.category} · ${device.keys.size} buttons",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = CardColor,
+                border = BorderStroke(1.dp, CardBorder),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .background(
+                                (if (target == Target.TV) AccentBlue else AccentViolet).copy(alpha = 0.16f),
+                                RoundedCornerShape(14.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (target == Target.TV) Icons.Filled.Tv else Icons.Filled.Dvr,
+                            contentDescription = null,
+                            tint = if (target == Target.TV) AccentBlue else AccentViolet,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "Pack ${index + 1} of ${candidates.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            device.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            "${device.category} · ${device.keys.size} buttons",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             Text(
                 "Point the top edge of your phone at ${target.model} from about a metre away. " +
-                    "Let the app test each pack for ${target.title.lowercase()} by itself, " +
-                    "and tap the green button the instant it reacts.",
+                    "Let the app test each pack for your " +
+                    (if (target == Target.TV) "TV" else "cable box") +
+                    " by itself, and tap the button the instant it reacts.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2045,7 +2411,7 @@ private fun WizardScreen(
             Button(
                 onClick = { startAuto() },
                 modifier = Modifier.fillMaxWidth().height(64.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                shape = RoundedCornerShape(20.dp),
             ) {
                 Text("Auto-test packs for ${target.model}", fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
@@ -2073,6 +2439,7 @@ private fun WizardScreen(
                         onMessage(if (ok) "Sent ${key.label}" else "No IR emitter on this phone")
                     },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
                 ) {
                     Text("Send ${key.label}", fontWeight = FontWeight.SemiBold)
                 }
@@ -2093,9 +2460,9 @@ private fun WizardScreen(
                 Button(
                     onClick = { onPicked(device) },
                     modifier = Modifier.weight(1f).height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                    shape = RoundedCornerShape(18.dp),
                 ) {
-                    Text("It worked")
+                    Text("It worked", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = {
@@ -2103,6 +2470,7 @@ private fun WizardScreen(
                         lastSentOk = null
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
                 ) {
                     Text("Nothing happened")
                 }
@@ -2143,8 +2511,8 @@ private fun FreezeTapSurface(
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    color: Color = Color(0xFF2E7D32),
-    contentColor: Color = Color.White,
+    color: Color = Color(0xFF5AA9FF),
+    contentColor: Color = Color(0xFF04121F),
     content: @Composable () -> Unit,
 ) {
     Surface(
@@ -2419,7 +2787,10 @@ private fun FuzzerScreen(
                     Button(
                         onClick = { stopSweep() },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
                     ) {
                         Text("Stop")
                     }
@@ -2430,7 +2801,10 @@ private fun FuzzerScreen(
                 onClick = { startAllSweep() },
                 enabled = !running,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F5F8B)),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
             ) {
                 Text("Auto-test every preset (Konka, Android TV, BPL)")
             }
@@ -2622,9 +2996,12 @@ private fun VerifyScreen(
                         index++
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B2E2E)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF3A1B1B),
+                        contentColor = Color(0xFFFF9E9E),
+                    ),
                 ) {
-                    Text("Dead")
+                    Text("Dead", fontWeight = FontWeight.SemiBold)
                 }
                 Button(
                     onClick = {
@@ -2634,9 +3011,12 @@ private fun VerifyScreen(
                         index++
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF173A28),
+                        contentColor = Color(0xFF7EE2A8),
+                    ),
                 ) {
-                    Text("Works")
+                    Text("Works", fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -2747,7 +3127,10 @@ private fun EmitterCheckScreen(
                 onClick = { auto = !auto },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (auto) Color(0xFFB3261E) else Color(0xFF1F5F8B),
+                    containerColor = if (auto) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = if (auto) MaterialTheme.colorScheme.onError
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
             ) {
                 Text(if (auto) "Stop continuous pulses" else "Pulse continuously (easier to see)")
@@ -2775,9 +3158,9 @@ private fun EmitterCheckScreen(
                         onMessage("IR emitter confirmed")
                     },
                     modifier = Modifier.weight(1f).height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                    shape = RoundedCornerShape(18.dp),
                 ) {
-                    Text("I see the flicker")
+                    Text("I see the flicker", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = {

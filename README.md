@@ -23,12 +23,17 @@ wireless arcs on a navy tile (adaptive, legacy and Android 13 themed-icon layers
   its own locked code pack.
 - **Code packs** bundled from [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB):
   BPL (RC5), Konka `KK-Y199` / `KK-Y250A` (NECext `0x0119`), Android TV (NEC `0x01`),
-  Videocon TV and Videocon SAT (raw). Every button is tappable.
-- **Redesigned remote screen** — keys are grouped into Power, Navigation, Volume & channel,
-  Numbers, Media and Other, ordered per device, with a round D-pad cluster (▲ ◀ OK ▶ ▼) on
-  top of the usual button grid. Tap to transmit, hold to repeat using the protocol's real
-  repeat frame (NEC short burst, Samsung repeat, RC5/RC6 toggle bit kept stable while held).
-  The screen stays awake while a remote is open.
+  Videocon TV and Videocon SAT (raw, with its D-pad keys named up/left/right/down). Every
+  button is tappable.
+- **Remote screen** — a near-black remote face with a round D-pad (▲ ◀ OK ▶ ▼), tall VOL and CH
+  rockers at the sides, and a six-key shortcut cluster underneath: Keyboard (type digits),
+  Home/Menu, More buttons, plus the three most useful quick keys the pack has (Back, Last
+  channel, Info, Mute, Search, Input or Settings). Tap to transmit, hold to repeat using the
+  protocol's real repeat frame (NEC short burst, Samsung repeat, RC5/RC6 toggle bit kept stable
+  while held). The screen stays awake while a remote is open.
+- **Home and Setup & tools** — Home shows the TV and d2h cards with their status and saved
+  scenes; Setup & tools is a two-column grid of tiles for finding codes, checking the IR
+  blaster, importing/exporting codes, the online database and every bundled pack.
 - **Volume punch-through** on the d2h remote: VOL/MUTE can be routed to the TV instead of
   the box.
 - **Find my remote wizard** per device — *Auto-test packs* sends POWER plus VOL+ (TV) or
@@ -80,8 +85,8 @@ Requires Android 6.0 (API 23) or newer and a phone with an IR emitter.
 
 ## Build
 
-Requirements: JDK 17, Android SDK (platform 34 + build-tools 34.0.0). The Gradle wrapper is
-included, so nothing else is needed.
+Requirements: JDK 17 or newer, Android SDK (platform 34 + build-tools 34.0.0). The Gradle
+wrapper is included and provisions the rest, so nothing else is needed.
 
 ```bash
 ./gradlew :app:assembleRelease
