@@ -1356,10 +1356,20 @@ private fun RemoteScreen(
         .toMutableList()
     fun nextFallback(): IrKey? = fallbackPool.removeFirstOrNull()?.also { clusterTaken.add(RemoteStore.keyId(it)) }
 
-    val homeSlot: IrKey? = homeKey ?: nextFallback()
     val muteSlot: IrKey? = muteKey ?: nextFallback()
     val menuSlot: IrKey? = menuKey ?: nextFallback()
     val hdmiSlot: IrKey? = hdmiKey ?: nextFallback()
+
+    // Home: the real HOME code, else over Wi-Fi, else the closest IR key (Menu).
+    val homeTap: () -> Unit = {
+        when {
+            homeKey != null -> sendKey(homeKey, false, true)
+            atv?.ready == true -> atv?.sendKey(AtvKeys.codeFor("HOME") ?: 3)
+            menuKey != null -> sendKey(menuKey, false, true)
+            else -> onMessage("This remote has no Home button")
+        }
+    }
+    val homeEnabled = homeKey != null || menuKey != null || atv?.ready == true
 
     val others = device.keys
         .filter { RemoteStore.keyId(it) !in usedIds }
@@ -1599,16 +1609,13 @@ private fun RemoteScreen(
                                 enabled = backKey != null,
                                 modifier = Modifier.weight(1f),
                             ) { backKey?.let { sendKey(it, false, true) } }
-                            if (homeSlot != null) {
-                                RemoteAction(
-                                    icon = keyIcon(canonicalKey(homeSlot.label)),
-                                    label = displayLabel(homeSlot.label),
-                                    accent = homeKey != null,
-                                    modifier = Modifier.weight(1f),
-                                ) { sendKey(homeSlot, false, true) }
-                            } else {
-                                Spacer(Modifier.weight(1f))
-                            }
+                            RemoteAction(
+                                icon = Icons.Filled.Home,
+                                label = "Home",
+                                enabled = homeEnabled,
+                                accent = homeKey != null,
+                                modifier = Modifier.weight(1f),
+                            ) { homeTap() }
                             RemoteAction(
                                 icon = Icons.Filled.Keyboard,
                                 label = "123",
