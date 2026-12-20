@@ -10,7 +10,7 @@ protocol: RC5
 address: 18 00 00 00
 command: 0C 00 00 00
 #
-name: Unknown
+name: MUTE
 type: parsed
 protocol: RC5
 address: 18 00 00 00

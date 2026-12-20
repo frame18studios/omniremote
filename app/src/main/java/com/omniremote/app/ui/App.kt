@@ -1,6 +1,11 @@
 package com.omniremote.app.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -131,6 +136,7 @@ import com.omniremote.app.data.RemoteStore
 import com.omniremote.app.data.Target
 import com.omniremote.app.data.WakeOnLan
 import com.omniremote.app.data.candidatesFor
+import com.omniremote.app.data.parseVoiceCommand
 import com.omniremote.app.ir.FlipperIrParser
 import com.omniremote.app.ir.IrProtocol
 import com.omniremote.app.ir.IrTransmitter
@@ -1310,6 +1316,50 @@ private fun RemoteScreen(
     val byCanon = remember(device) { device.keys.associateBy { canonicalKey(it.label) } }
     fun keyOf(vararg names: String): IrKey? = names.firstNotNullOfOrNull { byCanon[it] }
 
+    fun sendCanonical(canonical: String, announce: Boolean = true): Boolean {
+        val key = byCanon[canonical] ?: return false
+        sendKey(key, false, announce)
+        return true
+    }
+
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
+        val spoken = matches.firstOrNull().orEmpty()
+        val action = parseVoiceCommand(spoken)
+        if (action == null) {
+            onMessage(if (spoken.isBlank()) "Didn't catch that" else "Didn't understand: \"$spoken\"")
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            var sentAny = false
+            for ((index, canon) in action.keys.withIndex()) {
+                val k = byCanon[canon]
+                if (k == null) {
+                    if (!sentAny) onMessage("${action.label} is not on this remote")
+                    return@launch
+                }
+                if (index > 0) delay(260)
+                sendKey(k, false, false)
+                sentAny = true
+            }
+            if (sentAny) onMessage(action.label)
+        }
+    }
+
+    fun startVoice() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command, like “volume up” or “channel 5”")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            onMessage("Voice control isn't available on this phone")
+        }
+    }
+
     val power = keyOf("POWER")
     val up = keyOf("UP")
     val down = keyOf("DOWN")
@@ -1324,31 +1374,27 @@ private fun RemoteScreen(
     val back = keyOf("BACK")
     val home = keyOf("HOME")
     val menu = keyOf("MENU")
-    val search = keyOf("SEARCH", "VOICE", "ASSISTANT")
-    // Top row of the side cluster: keyboard, home (or menu), more. Bottom row: the best three
-    // of mute, search, back, last, input, info, settings that this pack has, so a pack without
-    // MUTE or HOME never leaves holes in the remote face.
+    val input = keyOf("INPUT", "SOURCE")
+    val info = keyOf("INFO")
+    val exit = keyOf("EXIT")
+    // Main action row: Back, Home/Menu, Keyboard. Secondary: Mute (or Input/Info), Voice, More.
     val homeSlot: Pair<ImageVector, IrKey>? = when {
         home != null -> Icons.Filled.Home to home
         menu != null -> Icons.Filled.Menu to menu
         else -> null
     }
-    val quickRow: List<Triple<IrKey, ImageVector, String>> = listOf(
-        Triple(mute, Icons.Filled.VolumeOff, "Mute"),
-        Triple(search, Icons.Filled.Mic, "Search"),
-        Triple(back, Icons.AutoMirrored.Filled.ArrowBack, "Back"),
-        Triple(keyOf("LAST"), Icons.Filled.SkipPrevious, "Last channel"),
-        Triple(keyOf("INPUT"), Icons.Filled.Tv, "Input"),
-        Triple(keyOf("INFO"), Icons.Filled.Info, "Info"),
-        Triple(keyOf("SETTINGS"), Icons.Filled.Settings, "Settings"),
-    ).mapNotNull { t -> t.first?.let { Triple(it, t.second, t.third) } }.take(3)
+    val secondarySlot: Triple<IrKey, ImageVector, String>? = when {
+        mute != null -> Triple(mute, Icons.Filled.VolumeOff, "Mute")
+        input != null -> Triple(input, Icons.Filled.Tv, "Input")
+        info != null -> Triple(info, Icons.Filled.Info, "Info")
+        exit != null -> Triple(exit, Icons.AutoMirrored.Filled.ArrowBack, "Exit")
+        else -> null
+    }
     // Digits are reachable through the keyboard button, so they never clutter "More buttons".
     val numbers = (0..9).mapNotNull { n -> byCanon[n.toString()] }
     val usedIds = buildSet {
-        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute, back, home, search)
+        listOfNotNull(power, up, down, left, right, ok, volUp, volDown, chUp, chDown, mute, back, home, menu, input, info, exit)
             .forEach { add(RemoteStore.keyId(it)) }
-        homeSlot?.let { add(RemoteStore.keyId(it.second)) }
-        quickRow.forEach { add(RemoteStore.keyId(it.first)) }
         numbers.forEach { add(RemoteStore.keyId(it)) }
     }
     val others = device.keys
@@ -1583,16 +1629,23 @@ private fun RemoteScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircleAction(Icons.Filled.Keyboard, "Keyboard", size = 56.dp) {
+                            RemoteAction(
+                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                label = "Back",
+                                enabled = back != null,
+                            ) { back?.let { sendKey(it, false, true) } }
+                            if (homeSlot != null) {
+                                val (icon, k) = homeSlot
+                                RemoteAction(
+                                    icon = icon,
+                                    label = if (icon == Icons.Filled.Home) "Home" else "Menu",
+                                    accent = true,
+                                ) { sendKey(k, false, true) }
+                            } else {
+                                RemoteAction(icon = Icons.Filled.Menu, label = "Menu", enabled = false) {}
+                            }
+                            RemoteAction(icon = Icons.Filled.Keyboard, label = "123") {
                                 showKeyboard = true
-                            }
-                            homeSlot?.let { (icon, k) ->
-                                CircleAction(icon, if (icon == Icons.Filled.Home) "Home" else "Menu", size = 56.dp) {
-                                    sendKey(k, false, true)
-                                }
-                            }
-                            CircleAction(Icons.Filled.Apps, "More buttons", size = 56.dp) {
-                                showMore = true
                             }
                         }
                         Row(
@@ -1600,10 +1653,23 @@ private fun RemoteScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            quickRow.forEach { (k, icon, label) ->
-                                CircleAction(icon, label, size = 56.dp) {
-                                    sendKey(k, false, true)
-                                }
+                            if (secondarySlot != null) {
+                                val (k, icon, label) = secondarySlot
+                                RemoteAction(
+                                    icon = icon,
+                                    label = label,
+                                    tint = if (label == "Mute") Color(0xFFFFC76A) else Color(0xFFE8EEF7),
+                                ) { sendKey(k, false, true) }
+                            } else {
+                                RemoteAction(icon = Icons.Filled.VolumeOff, label = "Mute", enabled = false) {}
+                            }
+                            RemoteAction(
+                                icon = Icons.Filled.Mic,
+                                label = "Voice",
+                                tint = AccentBlue,
+                            ) { startVoice() }
+                            RemoteAction(icon = Icons.Filled.Apps, label = "More") {
+                                showMore = true
                             }
                         }
                     }
@@ -2084,6 +2150,52 @@ private fun CircleAction(
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(icon, contentDescription = description, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+/** A labelled remote action button: icon on top, small name below. */
+@Composable
+private fun RemoteAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    accent: Boolean = false,
+    tint: Color = Color(0xFFE8EEF7),
+    onClick: () -> Unit,
+) {
+    val container = when {
+        !enabled -> Color(0xFF14171D)
+        accent -> Color(0xFF1A2638)
+        else -> Color(0xFF1B1F27)
+    }
+    val content = if (enabled) tint else Color(0xFF5A6472)
+    Surface(
+        modifier = Modifier
+            .width(72.dp)
+            .height(64.dp)
+            .alpha(if (enabled) 1f else 0.55f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(enabled = enabled) { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        color = container,
+        border = BorderStroke(1.dp, if (accent && enabled) Color(0xFF2E4A72) else CardBorder),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = label, tint = content, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                label,
+                color = content,
+                fontSize = 10.sp,
+                lineHeight = 11.sp,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
