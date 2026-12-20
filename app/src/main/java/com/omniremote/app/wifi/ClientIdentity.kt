@@ -1,5 +1,6 @@
 package com.omniremote.app.wifi
 
+import android.annotation.SuppressLint
 import android.content.Context
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -34,7 +35,9 @@ object ClientIdentity {
         val ks = loadOrCreate(context)
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
         kmf.init(ks, null)
-        val trustAll = object : X509TrustManager {
+        // The TV presents a self-signed certificate and pairing happens before it can be
+        // trusted, so this manager accepts any server certificate on purpose.
+        val trustAll = @SuppressLint("CustomX509TrustManager") object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
             override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()

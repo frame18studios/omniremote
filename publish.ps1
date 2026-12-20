@@ -23,7 +23,10 @@ $patch = if ($parts.Length -gt 2) { [int]$parts[2] } else { 0 }
 $versionCode = $major * 10000 + $minor * 100 + $patch
 
 $env:JAVA_HOME = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { "C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot" }
-$env:ANDROID_HOME = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "C:\Android\Sdk" }
+$env:ANDROID_HOME = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif (Test-Path "local.properties") {
+    $line = Get-Content "local.properties" | Where-Object { $_ -match "^sdk\.dir=" } | Select-Object -First 1
+    if ($line) { ($line -replace "^sdk\.dir=", "").Replace("\:", ":").Replace("\\", "\") } else { "C:\Android\Sdk" }
+} else { "C:\Android\Sdk" }
 $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 

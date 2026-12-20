@@ -111,6 +111,16 @@ keyPassword=…
 
 Without it the build still works and produces an unsigned APK.
 
+## Testing
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+The unit tests cover IR encoding and repeat frames, code import/export (Flipper `.ir`,
+Pronto hex, LIRC) and every bundled code pack (`PackIntegrityTest`), so a broken or
+mis-named pack fails the build instead of the remote.
+
 ## In-app update source
 
 The app resolves the repository in this order:
@@ -165,17 +175,21 @@ Growing to the full IR database is a matter of bundling more files.
 ```
 app/src/main/java/com/omniremote/app/
   ir/        protocol encoders, .ir parser, ConsumerIrManager wrapper
-  data/      asset library loader, storage, device profiles, code import/export
+  data/      asset library loader, storage, device profiles, code import/export, scenes, Wake-on-LAN
+  wifi/      Android TV Remote v2 client, pairing and protobuf messages
   update/    GitHub release checker, APK downloader/installer
   ui/        Compose screens (home, remote, wizard, verify, fuzzer, import/export, settings)
+  widget/    home-screen widget and Quick Settings tile
   model/     IrKey / IrDevice
+app/src/main/assets/packs/   bundled Flipper .ir code packs
+app/src/test/               JVM unit tests
 ```
 
 ## Roadmap
 
 - Bundle the full Flipper-IRDB / irdb databases via a build script.
-- Custom button layout editor and multi-device screens.
-- Wi-Fi / Android TV remote (Google TV protocol) alongside IR.
+- Custom button layout editor and more saved devices.
+- Finish Wi-Fi pairing on real Android TVs: voice search and text input.
 - Desktop capture tool (Arduino / USB IR receiver) to harvest unknown remotes.
 - iOS is out of scope for IR: iPhones have no IR emitter.
 

@@ -1,6 +1,7 @@
 package com.omniremote.app.wifi
 
 import android.content.Context
+import android.os.Build
 import java.io.InputStream
 import java.io.OutputStream
 import java.math.BigInteger
@@ -25,7 +26,9 @@ class PairingSession(private val context: Context, private val host: String) {
         return try {
             val ctx = ClientIdentity.sslContext(context)
             val s = ctx.socketFactory.createSocket(host, PAIR_PORT) as SSLSocket
-            s.sslParameters = s.sslParameters.apply { endpointIdentificationAlgorithm = null }
+            if (Build.VERSION.SDK_INT >= 24) {
+                s.sslParameters = s.sslParameters.apply { endpointIdentificationAlgorithm = null }
+            }
             s.startHandshake()
             socket = s
             input = s.inputStream

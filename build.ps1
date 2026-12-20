@@ -20,8 +20,14 @@ if (-not $jdk -and (Test-Path "C:\Program Files\Java")) {
 if (-not $jdk) { throw "JDK 17 not found. Install Eclipse Temurin 17." }
 
 $env:JAVA_HOME = $jdk
-$env:ANDROID_HOME = "C:\Android\Sdk"
-$env:ANDROID_SDK_ROOT = "C:\Android\Sdk"
+$sdkLine = if (Test-Path (Join-Path $PSScriptRoot "local.properties")) {
+    Get-Content (Join-Path $PSScriptRoot "local.properties") | Where-Object { $_ -match "^sdk\.dir=" } | Select-Object -First 1
+} else { $null }
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($sdkLine) {
+    ($sdkLine -replace "^sdk\.dir=", "").Replace("\:", ":").Replace("\\", "\")
+} else { "C:\Android\Sdk" }
+$env:ANDROID_HOME = $sdk
+$env:ANDROID_SDK_ROOT = $sdk
 $env:PATH = "$jdk\bin;$env:PATH"
 
 $gradle = Join-Path $PSScriptRoot "gradlew.bat"

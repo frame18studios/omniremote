@@ -1,12 +1,15 @@
 package com.omniremote.app.widget
 
+import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import com.omniremote.app.data.RemoteSender
 import com.omniremote.app.data.Target
 
 /** Quick Settings tile that fires the TV's Power key. */
+@RequiresApi(Build.VERSION_CODES.N)
 class RemoteTileService : TileService() {
 
     override fun onStartListening() {
