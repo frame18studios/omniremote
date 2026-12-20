@@ -12,3 +12,6 @@ app/build/
 keystore.properties
 keystore/
 *.apk
+
+docs/shots/current.png
+docs/shots/view-*.html
