@@ -439,6 +439,12 @@ fun App() {
                             AppUpdater.download(context, info)
                             showUpdateDialog = false
                             message = "Downloading update…"
+                            // The DownloadManager broadcast can be missed, so also watch
+                            // the download while the app is open.
+                            scope.launch {
+                                while (AppUpdater.downloadInProgress(context)) delay(1500)
+                                AppUpdater.resumePending(context)
+                            }
                         }) { Text("Download") }
                     },
                     dismissButton = {

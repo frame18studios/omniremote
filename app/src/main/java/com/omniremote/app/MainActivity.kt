@@ -32,6 +32,8 @@ class MainActivity : ComponentActivity() {
             @Suppress("UnspecifiedRegisterReceiverFlag")
             registerReceiver(downloadReceiver, filter)
         }
+        // A download may have finished while this app was closed.
+        runCatching { AppUpdater.resumePending(this) }
         setContent { App() }
     }
 
